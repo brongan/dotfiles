@@ -29,7 +29,9 @@ tends to take shortcuts. Look hard for design problems, because reviewers
 often miss them. Read-only: inspect with jj and read files; do not run codex.
 
 <task>
-Read `jj diff -r $revid` and the code around each change. BLOCK if any is
+Read `jj diff -r $revid`. Read each repo file at $revid with
+`jj file show -r $revid <path>`, not from disk, because the workspace can
+hold another commit. Read the code around each change. BLOCK if any is
 true, and quote the line:
 - It hides a symptom or adds a workaround, fallback, or special case
   where the cause can be fixed.
