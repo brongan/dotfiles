@@ -15,8 +15,7 @@ Run reviews and commit messages on a fast non-Claude model, such as Luna
 with `delegate_task` and `mode: "wait"`. Start each round as a new
 `delegate_task`, because a `t3_thread_send` round makes a card in the chat.
 
-For a commit message, send only the template below in every round, because
-the model copies anything extra into the message:
+Commit message template:
 
 ```text
 Write the commit message for <rev> in <repo> with the commit-messages skill.
