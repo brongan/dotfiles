@@ -74,7 +74,7 @@ add-zsh-hook preexec _title_preexec
 # 3. Aliases
 # ------------------------------------------------------------------------------
 # XDG Cleanups
-alias bazel="/usr/bin/env -u _JAVA_OPTIONS CC=clang bear -- /usr/bin/env bazel --bazelrc=${XDG_CONFIG_HOME}/bazel/bazelrc --host_jvm_args=$_JAVA_OPTIONS"
+bazel() { /usr/bin/env -u _JAVA_OPTIONS CC=clang bear -- /usr/bin/env bazel --bazelrc=${XDG_CONFIG_HOME}/bazel/bazelrc ${${=_JAVA_OPTIONS}/#/--host_jvm_args=} "$@"; }
 alias blaze=bazel
 alias gpg="gpg --homedir ${XDG_DATA_HOME}/gnupg"
 alias irssi="irssi --config=${XDG_CONFIG_HOME}/irssi/config --home=${XDG_DATA_HOME}/irssi"
