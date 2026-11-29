@@ -26,7 +26,6 @@ if [[ ${XDG_SESSION_TYPE} == wayland ]]; then
     export MOZ_WEBRENDER=1
     export MOZ_DBUS_REMOTE=1
     export QT_WAYLAND_FORCE_DPI=physical
-    export LIBVA_DRIVER_NAME=nvidia
     export MOZ_DISABLE_RDD_SANDBOX=1
     export EGL_PLATFORM=wayland
 fi
