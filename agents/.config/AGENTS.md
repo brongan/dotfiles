@@ -85,17 +85,6 @@ correctness standards.
   because a regex replace can corrupt a file without anyone noticing.
 - Keep production behavior changes and test movement separate when practical.
 - Prefer typed wire models over json slop
-- When you write a parser for binary data, follow these rules, because a
-  parser reads untrusted input:
-  - Parse, don't validate.
-  - Check every length before you read.
-  - Read in wire order.
-  - Reject, do not repair.
-  - Make the parser total.
-  - Decode into enums.
-  - Write the parser and serializer as a pair.
-  - Fuzz the parser.
-  - Use a parser library or one shared reader.
 - Make invalid states unrepresentable.
 - Replace vague errors with specific protocol or system errors. Avoid catch-alls.
 - Startup failures should return errors, not panic or silently fall back to
