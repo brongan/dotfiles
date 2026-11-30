@@ -71,10 +71,8 @@ Not on a Google machine: read ~/.config/agents/home.md first.
    design problems. Its APPROVE does not show that the code is good.
 5. Run the commit review and message protocol against the exact candidate
    revision.
-6. Treat self-review findings as advisory: evaluate them against the project's
-   design and test preferences, and fix the legitimate ones. Iterate against a
-   zero-context reviewer until none remain. Report the final diff and checks,
-   not the findings, because step 1 already settled the design.
+6. Resolve every reviewer `BLOCK` with the reviewer (fix valid findings or
+   rerun with evidence) until it returns `APPROVE`, then request user review.
 
 ## Implementation preferences
 
