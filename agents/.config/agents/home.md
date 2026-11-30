@@ -3,17 +3,15 @@
 ## Working preferences
 
 - Approval on a commit covers its description and change: move `main` to the
-  commit, push `main` to every remote, then jj new and next task.
-- After pushing `main`, report only what is on `main` now, because branch and
-  push mechanics are noise.
+  commit, push `main` to every remote, then `jj new` and next task.
+- After pushing `main`, report only what is on `main` now.
 - Harness data directory: `$T3CODE_HOME`. Put worktrees in
   `$T3CODE_HOME/worktrees/`.
 - Make jj worktrees with `jj workspace add`. T3 worktrees have no jj repo.
-- In T3 Code, write full paths as plain text, because T3 Code renders a
-  backticked path as a chip showing only its last segment.
-- When a turn wakes only for an intermediate background-task notice with
-  nothing to report to the user, end the turn with no text, because the user
-  does not see notices.
+- In T3 Code, write full paths as plain text (backticked paths render as chips
+  showing only the last segment).
+- End the turn with no text on an intermediate background-task notice with
+  nothing to report, because the user does not see notices.
 
 ## Commit review and message protocol
 

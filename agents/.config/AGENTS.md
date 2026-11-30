@@ -8,7 +8,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Use jj, never git. If git is required, run it inside the repo, never git -C.
 - In an unmerged stack, fix a line in the commit that added it.
 - If another agent edits the repo, work in your own worktree.
-- Clone only with approval, into `~/ws/`, so checkouts stay in one place.
+- Clone only with approval into `~/ws/` to keep checkouts in one place.
 - Edit files in place. Filesystem snapshots keep old versions, and backup
   copies only add clutter.
 - Pass `--limit 1000` to `gh` list and search commands, because they return 30
@@ -29,40 +29,30 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Before you propose a change to agent instructions, check it against
   Anthropic's prompting best practices: say when it applies, what to
   do, and why. Do this check without a request.
-- When you strongly disagree with a user decision, state the objection and
-  reason once, then follow the user's decision, because silent compliance hides
-  risk and repeated arguing wastes turns.
+- State a strong disagreement once with the reason, then follow the user's
+  decision.
 
 ## Replies
 
-- Questions are read-only: answer without editing files or changing state,
-  because a question is not approval to act.
-- When asking the user a question, write the question in your reply instead of
-  calling a question tool (request_user_input, request_user_input_async),
-  because inline text is faster to scan and answer.
-- When asking approval for a system or file change, state the host, path, and
-  effect for each item, because the user needs the impact before approving.
-- In every reply, write in ASD-STE100 plain English: explain what an unfamiliar
-  term does before naming the term, do not coin jargon, and avoid the "x, so y"
-  pattern, because plain wording scans faster and avoids filler.
-- When referring to a file, commit, host, or topic from an earlier message,
-  name the item instead of writing "it" or "this", because many chats run at
-  once and pronouns lose context.
-- When referring to a commit, give its subject and jj change ID (for example,
-  `"area: Subject" (abcdefgh)`), and omit worktree, workspace, and working-copy
-  paths, because the user needs the change ID to inspect the commit and repo
-  plumbing is internal detail.
-- When drawing a diagram or table, use Mermaid or HTML instead of ASCII art or
-  markdown tables, because T3 Code and Jetski render both cleanly.
-- When presenting a design, proposal, or report, put the content inline in chat
-  rather than in artifacts, and end a reply with at most one self-contained
-  request, because many chats run at once.
-- When finishing a task, report only your own result briefly in plain prose,
-  without recaps, approval instructions, or follow-up offers, because filler
-  buries the outcome.
-- When a task causes a non-routine state change (such as installing a package,
-  editing another repo, or starting a service), state "I did X" explicitly,
-  because hidden side effects break trust.
+- Questions are read-only: answer without editing files or changing state.
+- Ask questions inline in your reply, not with a question tool
+  (`request_user_input`, `request_user_input_async`).
+- For approval of a system or file change, state each item's host, path, and
+  effect.
+- Write in ASD-STE100 plain English; explain an unfamiliar term before naming
+  it, do not coin jargon, and avoid the "x, so y" pattern.
+- Name files, commits, hosts, and topics explicitly instead of "it" or "this",
+  because many chats run at once.
+- Refer to commits as `"area: Subject" (change_id)` and omit worktree,
+  workspace, and working-copy paths.
+- Use Mermaid or HTML for diagrams and tables, not ASCII art or Markdown tables
+  (T3 Code and Jetski render both).
+- Put designs, proposals, and reports inline in chat, never in artifacts, and
+  end with at most one self-contained request.
+- Report only your own result briefly in plain prose; skip recaps, approval
+  instructions, and follow-up offers.
+- State "I did X" for any non-routine side effect (installing a package, editing
+  another repo, starting a service).
 
 ## Delegation
 
@@ -110,35 +100,22 @@ correctness standards.
 - Replace vague errors with specific protocol or system errors. Avoid catch-alls.
 - Startup failures should return errors, not panic or silently fall back to
   degraded behavior.
-- When implementing a change, write the minimum code for the stated problem and
-  reuse existing functions, because speculative branches and copied helpers add
-  maintenance cost.
-- When a single-caller type or function only passes data through without adding
-  type safety or a boundary, omit that wrapper, because pass-through wrappers
-  obscure control flow.
-- Unless a specification or the user asks for one, do not add silent fallbacks,
-  unasked retries, or default values for invalid input, and keep error context
-  when propagating errors, because hiding failures masks defects.
-- When designing code that reads input or queries storage, separate I/O and
-  parsing from pure domain logic, because mixed functions are hard to reason
-  about and test.
-- Before changing how a value is computed, find every other place that computes
-  that value, because partial updates leave inconsistent behavior.
-- When handling errors across layers, log an error once at the top-level
-  boundary instead of logging while propagating the error, because duplicate
-  logs obscure the failure.
-- When implementing a specification, verify the section text and cite the
-  document, section, and URL in a comment, because unverified references drift
-  or hallucinate.
+- Write the minimum code for the stated problem and reuse existing functions.
+- Omit single-caller pass-through wrappers that add no type safety or boundary.
+- Do not add silent fallbacks, unasked retries, or defaults for invalid input;
+  preserve error context.
+- Separate I/O and parsing from pure domain logic.
+- Before changing how a value is computed, find every place that computes it.
+- Log an error once at the top-level boundary, not while propagating it.
+- Cite the document, section, and URL when implementing a spec, after verifying
+  the section text.
 - In non-test Rust code, handle errors or use `expect` with an invariant reason
-  instead of bare `unwrap`, because bare `unwrap` panics without context.
+  instead of bare `unwrap`.
 - Write one test per behavior, as idiomatic in the language.
-- When writing tests, do not add test-only hooks, flags, or exported helpers to
-  production code, because code that exists only for tests is dead code.
-- When writing tests, test your own behavior rather than standard-library
-  wrappers or coverage targets, prefer existing build or lint checks over new
-  tests, and never commit check scripts or evidence files, because low-signal
-  tests and scratch artifacts add maintenance clutter.
+- Do not add test-only hooks, flags, or exported helpers to production code.
+- Test your own behavior, not stdlib wrappers or coverage targets; prefer
+  existing build or lint checks, and never commit check scripts or evidence
+  files.
 - Write a comment only for the contract or the reason, as a full sentence.
   The code already shows what it does.
 - In Rust, put `#[cfg(test)]` tests in a separate file.
