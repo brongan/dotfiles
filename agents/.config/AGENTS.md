@@ -4,7 +4,6 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 
 ## Working preferences
 
-- "ok" and "kk" mean go do
 - Follow instructions and dictated prompts exactly, except typos.
 - Use jj, never git. If git is required, run it inside the repo, never git -C.
 - In an unmerged stack, fix a line in the commit that added it.
