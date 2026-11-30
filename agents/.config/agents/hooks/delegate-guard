@@ -1,0 +1,32 @@
+#!/usr/bin/python3 -I
+"""Enforce Claude delegate_task rules and block sends into delegated task threads.
+
+Blocks Claude from delegating to Antigravity or Gemini models, because Google
+suspends Antigravity accounts driven by third-party agents. Requires Luna
+delegate calls to wait, because waiting returns the result in the call and
+avoids unread result cards. Blocks sends into delegated task threads, because
+each send creates a card in the chat.
+"""
+import json
+import sys
+
+event = json.load(sys.stdin)
+call = event["tool_input"]
+if event["tool_name"] == "mcp__t3-code__t3_thread_send":
+    if call["threadId"].startswith("thread:delegated-task:"):
+        print('Start a new delegate_task with mode: "wait" and the earlier output.', file=sys.stderr)
+        sys.exit(2)
+elif event["tool_name"] == "mcp__t3-code__delegate_task":
+    target = call.get("target") or {}
+    provider = (target.get("providerInstanceId") or "").lower()
+    driver = (target.get("driverKind") or "").lower()
+    model = (target.get("model") or "").lower()
+    if provider == "antigravity" or driver == "antigravity" or model.startswith("gemini-"):
+        print(
+            'Do not delegate to Antigravity or Gemini from Claude; use another provider such as codex (gpt-6-luna).',
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    if model.endswith("-luna") and call.get("mode") != "wait":
+        print('Run Luna with mode: "wait".', file=sys.stderr)
+        sys.exit(2)
