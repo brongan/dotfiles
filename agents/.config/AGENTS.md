@@ -98,8 +98,6 @@ correctness standards.
 - Log an error once at the top-level boundary, not while propagating it.
 - Cite the document, section, and URL when implementing a spec, after verifying
   the section text.
-- In non-test Rust code, handle errors or use `expect` with an invariant reason
-  instead of bare `unwrap`.
 - Write one test per behavior, as idiomatic in the language.
 - Do not add test-only hooks, flags, or exported helpers to production code.
 - Test your own behavior, not stdlib wrappers or coverage targets; prefer
@@ -107,9 +105,5 @@ correctness standards.
   files.
 - Write a comment only for the contract or the reason, as a full sentence.
   The code already shows what it does.
-- In Rust, put `#[cfg(test)]` tests in a separate file.
-- Write unsafe code as a thin unsafe layer around a safe core, because the
-  compiler checks only the safe part. No caller can misuse a safe API.
-- Prefer iterator pipelines (`map`, `filter`, `filter_map`, `collect`).
 - The schema file is the source of truth. Once a change is on main, apply it
   to live databases with hand-written DDL kept out of the repo.
