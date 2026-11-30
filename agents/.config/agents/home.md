@@ -18,11 +18,12 @@
 
 ## Commit review and message protocol
 
-Run reviews and commit messages on a fast non-Claude model, such as Luna
-(`codex`, `gpt-6-luna`), or Hydrogen (`antigravity`, `gemini-4-hydrogen`) if
-you are a Gemini model, with `delegate_task` and `mode: "wait"`. Start each
-round as a new `delegate_task`, because a `t3_thread_send` round makes a card
-in the chat.
+Start a review (and one-shot commit messages) on a fast non-Claude model, such
+as Luna (`codex`, `gpt-6-luna`), or Hydrogen (`antigravity`,
+`gemini-4-hydrogen`) if you are a Gemini model, with `delegate_task` and
+`mode: "wait"`. For follow-up review rounds, continue the same reviewer
+`childThreadId` with `t3_thread_send` followed by `t3_thread_wait` (overriding
+T3 Code's default new-delegate rule for re-checks).
 
 Commit message template:
 
