@@ -12,13 +12,17 @@
   showing only the last segment).
 - End the turn with no text on an intermediate background-task notice with
   nothing to report, because the user does not see notices.
+- When you are not a Gemini model, never start an `antigravity` subagent or
+  delegate, and use another provider instead, because Google suspends
+  Antigravity accounts that third-party agents drive.
 
 ## Commit review and message protocol
 
 Run reviews and commit messages on a fast non-Claude model, such as Luna
-(`codex`, `gpt-6-luna`) or Hydrogen (`antigravity`, `gemini-4-hydrogen`),
-with `delegate_task` and `mode: "wait"`. Start each round as a new
-`delegate_task`, because a `t3_thread_send` round makes a card in the chat.
+(`codex`, `gpt-6-luna`), or Hydrogen (`antigravity`, `gemini-4-hydrogen`) if
+you are a Gemini model, with `delegate_task` and `mode: "wait"`. Start each
+round as a new `delegate_task`, because a `t3_thread_send` round makes a card
+in the chat.
 
 Commit message template:
 
