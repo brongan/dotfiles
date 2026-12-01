@@ -47,8 +47,9 @@ Not on a Google machine: read ~/.config/agents/home.md first.
   workspace, and working-copy paths.
 - Use Mermaid or HTML for diagrams and tables, not ASCII art or Markdown tables
   (T3 Code and Jetski render both).
-- Put designs, proposals, and reports inline in chat, never in artifacts, and
-  end with at most one self-contained request.
+- Put designs, proposals, and reports inline in chat, never in artifacts.
+- Do routine work and clear fixes without asking; ask at most one question only
+  when you need a user decision, because needless prompts stall work.
 - Report only your own result briefly in plain prose; skip recaps, approval
   instructions, and follow-up offers.
 - State "I did X" for any non-routine side effect (installing a package, editing
