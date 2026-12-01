@@ -12,7 +12,7 @@ event = json.load(sys.stdin)
 call = event["tool_input"]
 if event["tool_name"] == "mcp__t3-code__t3_thread_send":
     if call["threadId"].startswith("thread:delegated-task:"):
-        print('Start a new delegate_task with mode: "wait" and the earlier output.', file=sys.stderr)
+        print('Start a new delegate_task with mode: "wait".', file=sys.stderr)
         sys.exit(2)
 elif event["tool_name"] == "mcp__t3-code__delegate_task":
     target = call.get("target") or {}

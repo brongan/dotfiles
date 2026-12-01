@@ -44,7 +44,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 3. During iteration, run focused tests and checks. Run the project's full precommit checks once the diff is ready for review. Reread the exact final diff and check that every changed line contributes to the requested behavior.
 4. Before the reviewer sees the diff, check every line against the implementation preferences below and fix what fails. The reviewer misses design problems. Its APPROVE does not show that the code is good.
 5. Run the commit review and message protocol against the exact candidate revision.
-6. Resolve every reviewer `BLOCK` with the reviewer (fix valid findings or rerun with evidence) until it returns `APPROVE`, then request user review.
+6. On `BLOCK`, fix the defect and rerun clean without prior findings or rebuttals (cite only file and line on an unedited factual misread), because rebuttals bias later runs to approve. Request user review after `APPROVE`.
 
 ## Implementation preferences
 
