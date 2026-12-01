@@ -27,19 +27,25 @@ MESSAGE_FILE = re.compile(
     r"(?:\s-F\s+|--file[ =]|--body-file[ =]|\$\(cat\s+|(?<!<)<(?![<(])\s*)(?:'([^']*)'|\"([^\"]*)\"|([^\s'\")]+))"
 )
 
-event = json.load(sys.stdin)
-if event["hook_event_name"] == "Stop":
-    text = event.get("last_assistant_message") or ""
-else:
-    command = event["tool_input"]["command"]
-    if MESSAGE_COMMAND.search(command):
-        paths = (next(filter(None, m.groups())) for m in MESSAGE_FILE.finditer(command))
-        files = [Path(p).expanduser() for p in paths]
-        text = "\n".join([command, *(f.read_text(encoding="utf-8") for f in files if f.is_file())])
-    else:
-        text = ""
 
-match = BANNED.search(text)
+def command_text(command: str) -> str:
+    if not MESSAGE_COMMAND.search(command):
+        return ""
+    paths = (Path(next(filter(None, m.groups()))).expanduser() for m in MESSAGE_FILE.finditer(command))
+    return "\n".join([command, *(p.read_text(encoding="utf-8") for p in paths if p.is_file())])
+
+
+def event_text(event: dict) -> str:
+    match event.get("hook_event_name"):
+        case "Stop":
+            return event.get("last_assistant_message") or ""
+        case "PreToolUse":
+            return command_text(event["tool_input"]["command"])
+        case _:
+            return ""
+
+
+match = BANNED.search(event_text(json.load(sys.stdin)))
 if match:
     print(f'Write it again without "{match.group(0)}".', file=sys.stderr)
     sys.exit(2)
