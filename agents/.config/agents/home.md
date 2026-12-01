@@ -15,9 +15,9 @@
 
 ## Commit review and message protocol
 
-Run reviews and commit messages on a fast non-Claude model, such as Luna
-(`codex`, `gpt-6-luna`) or Hydrogen (`antigravity`, `gemini-4-hydrogen`),
-with `delegate_task` and `mode: "wait"`.
+Run reviews and commit messages via `delegate_task` (`mode: "wait"`):
+`antigravity`/`gemini-4-hydrogen` from Antigravity; `codex`/`gpt-6-luna` from
+Claude/Codex (Hydrogen prompts on `jj` in `auto`).
 
 Commit message template:
 
