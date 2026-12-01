@@ -11,7 +11,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Clone only with approval into `~/ws/` to keep checkouts in one place.
 - Edit files in place. Filesystem snapshots keep old versions, and backup copies only add clutter.
 - Pass `--limit 1000` to `gh` list and search commands, because they return 30 results by default and drop the rest without warning.
-- If you are Claude, have a non-Claude subagent write and set commit messages, PR descriptions, and code comments (`jj describe -r <rev> -m` or the PR update command), passing only the repo, revision, and reason for the change, because Claude speaks claudeish, not English, and extra notes get copied into the message.
+- If you are Claude, have a non-Claude subagent write and edit commit messages, PR descriptions, and code comments in place (`jj describe -r <rev> -m`, PR update command, or file edits), passing only the repo, revision, targets, and raw facts or reason; never paste, re-wrap, or conflict-merge comments yourself, because Claude speaks claudeish and extra notes get copied.
 - Before you state a fact, cause, or number, confirm it with a command, file, test, or a subagent on a fast model. Report only confirmed points, because each report decides the next action.
 - Before you propose options, test each point that decides between them. Untested options lead to a wrong choice.
 - Fix the cause of a defect, not only the one instance.
