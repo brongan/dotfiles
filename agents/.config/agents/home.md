@@ -2,22 +2,16 @@
 
 ## Working preferences
 
-- Approval on a commit covers its description and change: move `main` to the
-  commit, push `main` to every remote, then `jj new` and next task.
+- Approval on a commit covers its description and change: move `main` to the commit, push `main` to every remote, then `jj new` and next task.
 - After pushing `main`, report only what is on `main` now.
-- Harness data directory: `$T3CODE_HOME`. Put worktrees in
-  `$T3CODE_HOME/worktrees/`.
+- Harness data directory: `$T3CODE_HOME`. Put worktrees in `$T3CODE_HOME/worktrees/`.
 - Make jj worktrees with `jj workspace add`. T3 worktrees have no jj repo.
-- In T3 Code, write full paths as plain text (backticked paths render as chips
-  showing only the last segment).
-- End the turn with no text on an intermediate background-task notice with
-  nothing to report, because the user does not see notices.
+- In T3 Code, write full paths as plain text (backticked paths render as chips showing only the last segment).
+- End the turn with no text on an intermediate background-task notice with nothing to report, because the user does not see notices.
 
 ## Commit review and message protocol
 
-Run reviews and commit messages via `delegate_task` (`mode: "wait"`):
-`antigravity`/`gemini-4-hydrogen` from Antigravity; `codex`/`gpt-6-luna` from
-Claude/Codex (Hydrogen prompts on `jj` in `auto`).
+Run reviews and commit messages via `delegate_task` (`mode: "wait"`): `antigravity`/`gemini-4-hydrogen` from Antigravity; `codex`/`gpt-6-luna` from Claude/Codex (Hydrogen prompts on `jj` in `auto`).
 
 Commit message template:
 
@@ -28,34 +22,25 @@ Reason: <why the change is needed>
 ```
 
 ```text
-You review one commit before it goes on main. Its author is a coding agent that
-tends to take shortcuts. Look hard for design problems, because reviewers
-often miss them. Read-only: inspect with jj and read files; do not run codex.
+You review one commit before it goes on main. Its author is a coding agent that tends to take shortcuts. Look hard for design problems, because reviewers often miss them. Read-only: inspect with jj and read files; do not run codex.
 
 <task>
-Read `jj diff -r $revid`. Read each repo file at $revid with
-`jj file show -r $revid <path>`, not from disk, because the workspace can
-hold another commit. Read the code around each change. BLOCK if any is
-true, and quote the line:
-- It hides a symptom or adds a workaround, fallback, or special case
-  where the cause can be fixed.
+Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $revid <path>`, not from disk, because the workspace can hold another commit. Read the code around each change. BLOCK if any is true, and quote the line:
+- It hides a symptom or adds a workaround, fallback, or special case where the cause can be fixed.
 - It has a simpler design that gives the same result.
-- Data is stringly or loosely typed, optional without reason, or has a
-  second convention beside an existing one.
+- Data is stringly or loosely typed, optional without reason, or has a second convention beside an existing one.
 - Logic or state is duplicated, here or with existing code.
 - A function both queries and computes.
 - A name or comment is unclear, wrong for what it holds, or restates code.
 - A test only mirrors the implementation or a mock.
 - The diff does more than one thing (rename, move, refactor, behavior).
 - It is wrong for repeated or concurrent use, or leaves data behind.
-- The description from `jj log -r $revid -T description` claims
-  something the diff does not do, or leaves out what it does.
+- The description from `jj log -r $revid -T description` claims something the diff does not do, or leaves out what it does.
 </task>
 
 <output>
 If no check fails, reply with the one word APPROVE.
-If a check fails, reply BLOCK, then one line per failure: file:line, the
-problem, and the better design.
+If a check fails, reply BLOCK, then one line per failure: file:line, the problem, and the better design.
 If you could not read the diff, reply NO REVIEW and the reason.
 </output>
 ```

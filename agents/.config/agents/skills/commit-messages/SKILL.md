@@ -1,8 +1,6 @@
 ---
 name: commit-messages
-description: >-
-  Formats commit messages and PR or CL descriptions. Use when writing or
-  revising one.
+description: Formats commit messages and PR or CL descriptions. Use when writing or revising one.
 ---
 
 # Commit messages

@@ -1,23 +1,14 @@
 ---
 name: rust
-description: >-
-  Rust coding and testing conventions. Use when writing, changing, or reviewing
-  Rust code.
+description: Rust coding and testing conventions. Use when writing, changing, or reviewing Rust code.
 ---
 
 # Rust
 
-- Treat `pub(crate)` and `pub(super)` as a layering fault; never widen
-  visibility for a test.
-- Use `thiserror` with one variant per cause instead of string errors or
-  catch-alls.
-- In non-test code, propagate errors with `?` or use `expect` with an invariant
-  reason; avoid bare `unwrap`, `unwrap_or_default`, silent error drops, and
-  `exit`.
-- Write `unsafe` code as a thin unsafe layer around a safe core, because the
-  compiler checks only the safe part. No caller can misuse a safe API.
-- Prefer iterator pipelines (`map`, `filter`, `filter_map`, `collect`); keep
-  `use` statements and items at module top level, and avoid unnecessary `mut`,
-  `clone`, and blanket lint-silencing attributes.
+- Treat `pub(crate)` and `pub(super)` as a layering fault; never widen visibility for a test.
+- Use `thiserror` with one variant per cause instead of string errors or catch-alls.
+- In non-test code, propagate errors with `?` or use `expect` with an invariant reason; avoid bare `unwrap`, `unwrap_or_default`, silent error drops, and `exit`.
+- Write `unsafe` code as a thin unsafe layer around a safe core, because the compiler checks only the safe part. No caller can misuse a safe API.
+- Prefer iterator pipelines (`map`, `filter`, `filter_map`, `collect`); keep `use` statements and items at module top level, and avoid unnecessary `mut`, `clone`, and blanket lint-silencing attributes.
 - Put `#[cfg(test)]` tests in an adjacent `*_tests.rs` file.
 - Keep `rustfmt` and `clippy` clean on every commit.
