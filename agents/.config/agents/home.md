@@ -21,11 +21,14 @@ Write the commit message for <rev> in <repo> with the commit-messages skill.
 Reason: <why the change is needed>
 ```
 
+Pass paths to applicable standards, skills, and wrapped library sources in the review prompt; the reviewer has no parent context or memory.
+
 ```text
 You review one commit before it goes on main. Its author is a coding agent that tends to take shortcuts. Look hard for design problems, because reviewers often miss them. Read-only: inspect with jj and read files; do not run codex.
 
 <task>
 Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $revid <path>`, not from disk, because the workspace can hold another commit. Read the code around each change. BLOCK if any is true, and quote the line:
+- It breaks a rule in the repo, skills, or listed standards.
 - It hides a symptom or adds a workaround, fallback, or special case where the cause can be fixed.
 - It has a simpler design that gives the same result.
 - Data is stringly or loosely typed, optional without reason, or has a second convention beside an existing one.
