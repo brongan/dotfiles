@@ -1,19 +1,11 @@
 ---
 name: commit-review
-description: Runs the adversarial commit review and commit-message delegation protocol before presenting or uploading changes. Use on every candidate revision before user review, CL upload, or PR push.
+description: Runs the adversarial commit review protocol before presenting or uploading changes. Use on every candidate revision before user review, CL upload, or PR push.
 ---
 
 # Commit review
 
-Run the commit-message delegation and adversarial review against the exact candidate revision using the runner below. Pass paths to applicable standards, skills, and wrapped library sources in the review prompt; the reviewer has no parent context or memory.
-
-## Commit message template
-
-```text
-Write the commit message for <rev> in <repo> with the commit-messages skill. Do not delegate.
-
-Reason: <why the change is needed>
-```
+Run the adversarial review against the exact candidate revision using the runner below. Pass paths to applicable standards, skills, and wrapped library sources in the review prompt; the reviewer has no parent context or memory.
 
 ## Adversarial review prompt
 
@@ -52,4 +44,4 @@ If you could not read the diff, reply NO REVIEW and the reason.
 
 If `~/.config/agents/commit-review.md` exists, follow it instead of the default below.
 
-Run `commit-review` and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`. When setting a jj commit message via Codex, use one plain `jj describe -r <rev>` command with one `-m "<part>"` per part, because Codex rules allow commands starting with `jj` and its sandbox cannot write files to the repo. After `APPROVE`, request user sign-off on the bottom commit.
+Run `commit-review` via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`. After `APPROVE`, request user sign-off on the bottom commit.
