@@ -65,6 +65,7 @@
 	path = config.google
 [init]
 	defaultBranch = main
+	defaultRefFormat = files
 [url "git@github.com:"]
 	insteadOf = "https://github.com/"	
 [help]
