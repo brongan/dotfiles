@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 BANNED = re.compile(
-    r"\b(?:unchanged|does not change|do not change)\b|\u2014", re.I
+    r"\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|\u2014", re.I
 )
 MESSAGE_COMMAND = re.compile(
     r"\bjj\b[^|;&\n]*?\b(commit|cma|describe|desc|new)\b|\bgit commit\b|\bgh pr (create|edit)\b"
