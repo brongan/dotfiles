@@ -23,7 +23,8 @@ BANNED = re.compile(
     r"\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|\u2014", re.I
 )
 MESSAGE_COMMAND = re.compile(
-    r"\bjj\b[^|;&\n]*?\b(commit|cma|describe|desc|new)\b|\bgit commit\b|\bgh pr (create|edit)\b"
+    r"\bjj\b[^|;&\n]*?\b(commit|cma|describe|desc|new)\b"
+    r"|\bgit\b[^|;&\n]*?\bcommit\b|\bgh\b[^|;&\n]*?\bpr\s+(create|edit)\b"
 )
 MESSAGE_FILE = re.compile(
     r"(?:\s-F\s+|--file[ =]|--body-file[ =]|\$\(cat\s+|(?<!<)<(?![<(])\s*)(?:'([^']*)'|\"([^\"]*)\"|([^\s'\")]+))"
