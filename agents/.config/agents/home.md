@@ -18,7 +18,7 @@ Run reviews and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/
 Commit message template:
 
 ```text
-Write the commit message for <rev> in <repo> with the commit-messages skill.
+Write the commit message for <rev> in <repo> with the commit-messages skill. Do not delegate.
 
 Reason: <why the change is needed>
 ```
@@ -26,7 +26,7 @@ Reason: <why the change is needed>
 Pass paths to applicable standards, skills, and wrapped library sources in the review prompt; the reviewer has no parent context or memory.
 
 ```text
-You review one commit before it goes on main. Its author is a coding agent that tends to take shortcuts. Look hard for design problems, because reviewers often miss them. Read-only: inspect with jj and read files; do not run codex.
+You review one commit before it goes on main. Its author is a coding agent that tends to take shortcuts. Look hard for design problems, because reviewers often miss them. Read-only: inspect with jj and read files; do not delegate.
 
 <task>
 Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $revid <path>`, not from disk, because the workspace can hold another commit. Read the code around each change. BLOCK if any is true, and quote the line:
