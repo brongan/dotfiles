@@ -1,12 +1,12 @@
 #!/usr/bin/python3 -I
 """Claude and Codex hook: reject a final reply, or a Bash command that writes a
-commit or PR message, when it contains a banned phrase.
+commit or PR message, when it contains banned text.
 
 The hook checks the whole command and each message file it names. It rejects
-chained commands if any argument contains a banned phrase. When a command
-writes and then uses a message file, the hook skips the file because it does
-not exist yet, but checks its text when it appears in the command itself, such
-as in a heredoc.
+chained commands if any argument contains banned text. When a command writes
+and then uses a message file, the hook skips the file because it does not exist
+yet, but checks its text when it appears in the command itself, such as in a
+heredoc.
 
 Both harnesses treat exit 0 with no output as success and exit 2 as a
 rejection with the reason on stderr, for Stop and for PreToolUse. The Codex
@@ -19,7 +19,9 @@ import re
 import sys
 from pathlib import Path
 
-BANNED = re.compile(r"\b(unchanged|does not change|do not change)\b", re.I)
+BANNED = re.compile(
+    r"\b(?:unchanged|does not change|do not change)\b|\u2014", re.I
+)
 MESSAGE_COMMAND = re.compile(
     r"\bjj\b[^|;&\n]*?\b(commit|cma|describe|desc|new)\b|\bgit commit\b|\bgh pr (create|edit)\b"
 )
