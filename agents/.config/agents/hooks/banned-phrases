@@ -27,7 +27,9 @@ MESSAGE_COMMAND = re.compile(
     r"|\bgit\b[^|;&\n]*?\bcommit\b|\bgh\b[^|;&\n]*?\bpr\s+(create|edit)\b"
 )
 MESSAGE_FILE = re.compile(
-    r"(?:\s-F\s+|--file[ =]|--body-file[ =]|\$\(cat\s+|(?<!<)<(?![<(])\s*)(?:'([^']*)'|\"([^\"]*)\"|([^\s'\")]+))"
+    r"(?:\s-F\s*|--file(?:=|\s+)|--body-file(?:=|\s+)"
+    r"|\$\(cat\s+|(?<!<)<(?![<(])\s*)"
+    r"(?:'([^']*)'|\"([^\"]*)\"|([^\s'\");&|]+))"
 )
 
 
