@@ -18,7 +18,7 @@
 	"agentPushNotifEnabled": true,
 	"skipAutoPermissionPrompt": true,
 	"switchModelsOnFlag": true,
-	"autoMemoryDirectory": "~/.config/claude/memory",
+	"autoMemoryDirectory": "~/.local/share/agents/memory",
 	"disableClaudeAiConnectors": true,
 	"hooks": {
 		"Stop": [

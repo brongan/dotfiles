@@ -10,6 +10,7 @@
 - End the turn with no text on background-task notices and wait-timed-out delegates when there is nothing to report, because notices are hidden and completion wakes the thread.
 - Emit no text between tool calls; write one reply when the turn ends, because T3 Code renders each text block as a chat message.
 - Ask before delegating to Codex models heavier than Luna (Astra, Sol) or Claude Fable, or starting multi-agent runs, because those burn quota or waste time.
+- Local memory index: ~/.local/share/agents/memory/MEMORY.md. Open entries relevant to the current task.
 
 ## Commit review and message protocol
 
