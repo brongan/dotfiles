@@ -2,6 +2,7 @@
 
 ## Working preferences
 
+- For sign-off on the bottom commit, reply with "area: Subject" (change_id) is ready for review; add a brief delta only on re-review, and omit check logs, reviewer rounds, and later commits, because process recaps waste reading time.
 - Approval on a commit covers its description and change: move `main` to the commit, push `main` to every remote, then `jj new` and next task.
 - After pushing `main`, report only what is on `main` now.
 - Harness data directory: `$T3CODE_HOME`. Put worktrees in `$T3CODE_HOME/worktrees/`.
