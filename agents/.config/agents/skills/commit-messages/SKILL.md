@@ -14,4 +14,3 @@ Make each message stand alone. Readers see only the message.
 - Write each paragraph on one line, with no labels or Markdown. Use straight quotes and apostrophes.
 - No references to other commits, PRs, stacks, or people. Plain prose, active voice.
 - For jj, read only `jj diff -r <rev>` (not `jj show` or `jj log`), because reading the old description anchors on stale wording.
-- Set it with one plain `jj describe -r <rev>` command, with one `-m "<part>"` for each part, because the Codex rules allow a command that starts with `jj`, and the Codex sandbox cannot write to the repo.

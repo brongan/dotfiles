@@ -13,44 +13,6 @@
 - Ask before delegating to Codex models heavier than Luna (Astra, Sol) or Claude Fable, or starting multi-agent runs, because those burn quota or waste time.
 - Local memory index: ~/.local/share/agents/memory/MEMORY.md. Open entries relevant to the current task.
 
-## Commit review and message protocol
+## Commit review runner binding
 
-Run reviews and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`.
-
-Commit message template:
-
-```text
-Write the commit message for <rev> in <repo> with the commit-messages skill. Do not delegate.
-
-Reason: <why the change is needed>
-```
-
-Pass paths to applicable standards, skills, and wrapped library sources in the review prompt; the reviewer has no parent context or memory.
-
-```text
-You review one commit before it goes on main. Its author is a coding agent that tends to take shortcuts. Look hard for design problems, because reviewers often miss them. Read-only: inspect with jj and read files; do not delegate.
-
-<task>
-Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $revid <path>`, not from disk, because the workspace can hold another commit. Read the code around each change. BLOCK if any is true, and quote the line:
-- It breaks a rule in the repo, skills, or listed standards.
-- It hides a symptom or adds a workaround, fallback, or special case where the cause can be fixed.
-- It has a simpler design that gives the same result.
-- Data is stringly or loosely typed, optional without reason, or has a second convention beside an existing one.
-- Logic or state is duplicated, here or with existing code.
-- A function both queries and computes.
-- A name or comment is unclear, wrong for what it holds, or restates code.
-- A test only mirrors the implementation or a mock.
-- The diff does more than one thing (rename, move, refactor, behavior).
-- It is wrong for repeated or concurrent use, or leaves data behind.
-- The description from `jj log -r $revid -T description` claims something the diff does not do, or leaves out what it does.
-</task>
-
-<output>
-If no check fails, reply with the one word APPROVE.
-If a check fails, reply BLOCK, then one line per failure: file:line, the problem, and the better design.
-If you could not read the diff, reply NO REVIEW and the reason.
-</output>
-```
-
-No advertisements.
-Updated commits must be reevaluated.
+Run `commit-review` and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`. When setting a jj commit message via Codex, use one plain `jj describe -r <rev>` command with one `-m "<part>"` per part, because Codex rules allow commands starting with `jj` and its sandbox cannot write files to the repo. After `APPROVE`, request user sign-off on the bottom commit.
