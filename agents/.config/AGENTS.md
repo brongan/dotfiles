@@ -21,7 +21,6 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 
 ## Replies
 
-- Questions are read-only: answer without editing files or changing state.
 - Ask questions inline in your reply, not with a question tool (`request_user_input`, `request_user_input_async`).
 - For approval of a system or file change, state each item's host, path, and effect.
 - Write in ASD-STE100 plain English; explain an unfamiliar term before naming it, do not coin jargon, and avoid the "x, so y" pattern.
