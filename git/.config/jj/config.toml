@@ -8,10 +8,6 @@ name = "Brennan Tracy"
 [--scope.user]
 email = "brennantracy@google.com"
 
-# The work jj predates revsets.git-sign-on-push and needs the deprecated switch.
-[--scope.git]
-sign-on-push = true
-
 # The builtin trunk() knows only the origin and upstream remotes. Personal
 # repos push to the server remote. The scope limits the alias to repos under
 # the home directory, because repos elsewhere can ship their own trunk(). A
