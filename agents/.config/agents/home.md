@@ -13,7 +13,7 @@
 
 ## Commit review and message protocol
 
-Run reviews and commit messages via `delegate_task` (`mode: "wait"`): `antigravity`/`gemini-4-hydrogen` from Antigravity; `codex`/`gpt-6-luna` from Claude/Codex (Hydrogen prompts on `jj` in `auto`).
+Run reviews and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`.
 
 Commit message template:
 
