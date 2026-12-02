@@ -33,11 +33,18 @@ MESSAGE_FILE = re.compile(
 )
 
 
+def read_message_file(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+    except OSError:
+        return None
+
+
 def command_text(command: str) -> str:
     if not MESSAGE_COMMAND.search(command):
         return ""
     paths = (Path(next(filter(None, m.groups()))).expanduser() for m in MESSAGE_FILE.finditer(command))
-    return "\n".join([command, *(p.read_text(encoding="utf-8") for p in paths if p.is_file())])
+    return "\n".join([command, *(c for p in paths if (c := read_message_file(p)) is not None)])
 
 
 def event_text(event: dict) -> str:
