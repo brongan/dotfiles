@@ -12,7 +12,3 @@
 - Emit no text between tool calls; write one reply when the turn ends, because T3 Code renders each text block as a chat message.
 - Ask before delegating to Codex models heavier than Luna (Astra, Sol) or Claude Fable, or starting multi-agent runs, because those burn quota or waste time.
 - Local memory index: ~/.local/share/agents/memory/MEMORY.md. Open entries relevant to the current task.
-
-## Commit review runner binding
-
-Run `commit-review` and commit messages via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`. When setting a jj commit message via Codex, use one plain `jj describe -r <rev>` command with one `-m "<part>"` per part, because Codex rules allow commands starting with `jj` and its sandbox cannot write files to the repo. After `APPROVE`, request user sign-off on the bottom commit.
