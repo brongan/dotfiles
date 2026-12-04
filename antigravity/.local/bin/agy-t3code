@@ -1,0 +1,45 @@
+#!/usr/bin/python3 -I
+"""Merge managed Antigravity permissions into ACP settings.json before execing agy.
+
+T3 Code overwrites <gemini-dir>/<app-data-dir>/settings.json with only the auth
+block on each launch. Point providerInstances.antigravity.config.binaryPath in
+$T3CODE_HOME/userdata/settings.json at ~/.local/bin/agy-t3code.
+"""
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+if sys.argv[1:2] == ["acp"] and not {"-h", "--help"}.intersection(sys.argv[2:]):
+	parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+	parser.add_argument("--gemini-dir", "--gemini_dir", default=".gemini")
+	parser.add_argument("--app-data-dir", "--app_data_dir", default="antigravity-cli")
+	opts, _ = parser.parse_known_args(sys.argv[2:])
+	base = Path(opts.gemini_dir)
+	# Match agy acp's filepath.Join(geminiDir, appDataDir), which joins absolute values under geminiDir.
+	settings_path = (
+		(base if base.is_absolute() else Path.home() / base)
+		/ opts.app_data_dir.lstrip("/")
+		/ "settings.json"
+	)
+	perms_path = (
+		Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config").expanduser()
+		/ "agents/antigravity-permissions.json"
+	)
+	try:
+		settings = json.loads(settings_path.read_text())
+	except FileNotFoundError:
+		settings = {}
+	settings["permissions"] = json.loads(perms_path.read_text())
+	settings_path.parent.mkdir(parents=True, exist_ok=True)
+	with tempfile.NamedTemporaryFile(
+		"w", dir=settings_path.parent, prefix=".settings.", delete=False
+	) as handle:
+		json.dump(settings, handle, indent="\t")
+		handle.write("\n")
+	os.replace(handle.name, settings_path)
+
+os.execv("/usr/bin/agy", ["/usr/bin/agy", *sys.argv[1:]])
