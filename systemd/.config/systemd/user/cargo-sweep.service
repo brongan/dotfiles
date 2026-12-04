@@ -1,0 +1,8 @@
+[Unit]
+Description=Cargo build artifact sweep
+ConditionFileIsExecutable=/usr/bin/cargo-sweep
+ConditionPathIsDirectory=%h/ws
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cargo-sweep sweep --recursive --time 30 %h/ws
