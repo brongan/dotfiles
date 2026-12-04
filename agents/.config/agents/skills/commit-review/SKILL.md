@@ -24,7 +24,7 @@ Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $r
 - A test only mirrors the implementation or a mock.
 - The diff does more than one thing (rename, move, refactor, behavior).
 - It is wrong for repeated or concurrent use, or leaves data behind.
-- The description from `jj log -r $revid -T description` claims something the diff does not do, or leaves out what it does.
+- The description from `jj log -r $revid -T description` claims something the diff does not do, or omits a behavior or design change.
 </task>
 
 <output>
