@@ -7,6 +7,7 @@
 - After pushing `main`, report only what is on `main` now.
 - Harness data directory: `$T3CODE_HOME`. Put worktrees in `$T3CODE_HOME/worktrees/`.
 - Make jj worktrees with `jj workspace add`. T3 worktrees have no jj repo.
+- After a workspace lands on `main` or is abandoned, run `jj workspace remove <name>` to prevent buildup.
 - In T3 Code, write full paths as plain text (backticked paths render as chips showing only the last segment).
 - End the turn with no text on background-task notices and wait-timed-out delegates when there is nothing to report, because notices are hidden and completion wakes the thread.
 - Emit no text between tool calls; write one reply when the turn ends, because T3 Code renders each text block as a chat message.
