@@ -1,0 +1,12 @@
+{
+	"deny-envrc": {
+		"PreToolUse": [
+			{
+				"matcher": "run_command|read_file",
+				"hooks": [
+					{ "type": "command", "command": "$HOME/.config/agents/hooks/deny-envrc" }
+				]
+			}
+		]
+	}
+}

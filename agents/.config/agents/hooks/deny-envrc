@@ -1,0 +1,76 @@
+#!/usr/bin/python3 -I
+"""Claude Code, Codex, and Antigravity PreToolUse hook: deny reads to .envrc.
+
+Grep skips hidden dotfiles during directory searches unless path or glob
+targets them, and Claude Code's Read(**/.envrc) deny rule excludes .envrc
+from recursive searches as well.
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+REASON = "Reading .envrc is denied."
+ENVRC = re.compile(r"(?:^|[^A-Za-z0-9_.-])\.envrc(?=$|[^A-Za-z0-9_.-])")
+
+
+def is_envrc_path(raw: object, cwd: Path | None) -> bool:
+	if not isinstance(raw, str) or not raw:
+		return False
+	raw_path = Path(raw)
+	if raw_path.name == ".envrc":
+		return True
+	try:
+		path = raw_path.expanduser()
+		if cwd is not None and not path.is_absolute():
+			path = cwd / path
+		return path.resolve().name == ".envrc"
+	except (OSError, RuntimeError, ValueError):
+		return False
+
+
+def has_envrc(text: object) -> bool:
+	return isinstance(text, str) and bool(ENVRC.search(text))
+
+
+def is_denied(tool_name: object, tool_input: object, cwd: Path | None) -> bool:
+	if not isinstance(tool_input, dict):
+		return False
+	match tool_name:
+		case "Read":
+			return is_envrc_path(tool_input.get("file_path"), cwd)
+		case "Grep":
+			return is_envrc_path(tool_input.get("path"), cwd) or has_envrc(
+				tool_input.get("glob")
+			)
+		case "Bash":
+			return has_envrc(tool_input.get("command"))
+		case "read_file":
+			return is_envrc_path(tool_input.get("Path"), cwd)
+		case "run_command":
+			return has_envrc(tool_input.get("CommandLine"))
+		case _:
+			return False
+
+
+event = json.load(sys.stdin)
+cwd_raw = event.get("cwd") if isinstance(event, dict) else None
+cwd = Path(cwd_raw).expanduser() if isinstance(cwd_raw, str) and cwd_raw else None
+if isinstance(event, dict) and event.get("hookEventName") == "PreToolUse":
+	tool_call = event.get("toolCall")
+	denied = isinstance(tool_call, dict) and is_denied(
+		tool_call.get("name"), tool_call.get("args"), cwd
+	)
+	print(
+		json.dumps(
+			{"decision": "deny", "reason": REASON} if denied else {"decision": "allow"}
+		)
+	)
+elif (
+	isinstance(event, dict)
+	and event.get("hook_event_name") == "PreToolUse"
+	and is_denied(event.get("tool_name"), event.get("tool_input"), cwd)
+):
+	print(REASON, file=sys.stderr)
+	sys.exit(2)

@@ -10,6 +10,9 @@
 			"Bash(curl *ha.home.brongan.com*)",
 			"Bash(websocat *ha.home.brongan.com*)"
 		],
+		"deny": [
+			"Read(**/.envrc)"
+		],
 		"defaultMode": "auto"
 	},
 	"model": "opus",
@@ -39,6 +42,12 @@
 				"matcher": "Bash",
 				"hooks": [
 					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases" }
+				]
+			},
+			{
+				"matcher": "Read|Grep|Bash",
+				"hooks": [
+					{ "type": "command", "command": "$HOME/.config/agents/hooks/deny-envrc" }
 				]
 			}
 		]
