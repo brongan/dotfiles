@@ -75,6 +75,7 @@ add-zsh-hook preexec _title_preexec
 # ------------------------------------------------------------------------------
 # XDG Cleanups
 bazel() { /usr/bin/env -u _JAVA_OPTIONS CC=clang bear -- /usr/bin/env bazel --bazelrc=${XDG_CONFIG_HOME}/bazel/bazelrc ${${=_JAVA_OPTIONS}/#/--host_jvm_args=} "$@"; }
+alias agy="agy --gemini_dir=${XDG_DATA_HOME:-${HOME}/.local/share}/agy"
 alias gpg="gpg --homedir ${XDG_DATA_HOME}/gnupg"
 alias irssi="irssi --config=${XDG_CONFIG_HOME}/irssi/config --home=${XDG_DATA_HOME}/irssi"
 alias svn="svn --config-dir ${XDG_CONFIG_HOME}/subversion"
