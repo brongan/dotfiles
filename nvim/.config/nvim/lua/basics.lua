@@ -1,17 +1,4 @@
 ---------------------------------------------------------------
--- => XDG path configuration
----------------------------------------------------------------
-table.insert(vim.opt.runtimepath, os.getenv("XDG_CONFIG_HOME") .. "/nvim")
-table.insert(vim.opt.runtimepath, os.getenv("XDG_DATA_HOME") .. "nvim")
-table.insert(vim.opt.runtimepath, os.getenv("XDG_DATA_HOME") .. "after")
-table.insert(vim.opt.packpath, os.getenv("XDG_CONFIG_HOME") .. "nvim")
-table.insert(vim.opt.packpath, os.getenv("XDG_DATA_HOME") .. "nvim")
-table.insert(vim.opt.packpath, os.getenv("XDG_DATA_HOME") .. "nvim/after")
-vim.opt.backupdir = os.getenv("XDG_CACHE_HOME") .. "vim/backup"
-vim.opt.directory = os.getenv("XDG_CACHE_HOME") .. "vim/swap"
-vim.opt.undodir = os.getenv("XDG_CACHE_HOME") .. "vim/undo"
-
----------------------------------------------------------------
 -- => Files, backup and undo
 ---------------------------------------------------------------
 vim.opt.backup = false
