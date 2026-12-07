@@ -1,12 +1,11 @@
 [user]
-email = "me@brongan.com"
 name = "Brennan Tracy"
 
 [[--scope]]
---when.repositories = ["/usr/local/google"]
+--when.repositories = ["/home/brong"]
 
 [--scope.user]
-email = "brennantracy@google.com"
+email = "me@brongan.com"
 
 # The builtin trunk() knows only the origin and upstream remotes. Personal
 # repos push to the server remote. The scope limits the alias to repos under
