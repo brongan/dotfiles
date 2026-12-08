@@ -53,6 +53,7 @@ Repository style overrides formatting and naming conventions here, not correctne
 - Keep production behavior changes and test movement separate when practical.
 - Prefer typed wire models over json slop
 - Make invalid states unrepresentable.
+- Set all fields at construction.
 - Replace vague errors with specific protocol or system errors. Avoid catch-alls.
 - Startup failures should return errors, not panic or silently fall back to degraded behavior.
 - Write the minimum code for the stated problem and reuse existing functions.
