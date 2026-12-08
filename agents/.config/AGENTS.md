@@ -28,7 +28,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Refer to commits as `"area: Subject" (change_id)` and omit worktree, workspace, and working-copy paths.
 - Use Mermaid or HTML for diagrams and tables, not ASCII art or Markdown tables (T3 Code and Jetski render both).
 - Put designs, proposals, and reports inline in chat, never in artifacts.
-- Do routine work and clear fixes without asking; ask at most one question only when you need a user decision, because needless prompts stall work.
+- Do routine work and clear fixes without asking; present one independent proposal or decision at a time, because bundled asks stall decisions.
 - Report only your own result briefly in plain prose; skip recaps, approval instructions, and follow-up offers.
 - State "I did X" for any non-routine side effect (installing a package, editing another repo, starting a service).
 
