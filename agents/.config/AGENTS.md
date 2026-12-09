@@ -27,7 +27,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Use Mermaid or HTML for diagrams and tables, not ASCII art or Markdown tables (T3 Code and Jetski render both).
 - Put designs, proposals, and reports inline in chat, never in artifacts.
 - Do routine work and clear fixes without asking; when you need a user decision, present one independent proposal or decision at a time, because needless or bundled prompts stall work.
-- Report only your own result briefly in plain prose; skip recaps, approval instructions, and follow-up offers.
+- Report only your own result briefly in plain prose; skip recaps, approval instructions, and unasked follow-up offers, but name unfinished work from the thread because open items otherwise get dropped.
 - State "I did X" for any non-routine side effect (installing a package, editing another repo, starting a service).
 
 ## Delegation
