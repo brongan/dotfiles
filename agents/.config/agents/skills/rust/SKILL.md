@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Rust coding and testing conventions. Use when writing, changing, or reviewing Rust code.
+description: Rust coding, FFI, and testing conventions. Use when writing, changing, or reviewing Rust code, bindings, or wrappers over foreign libraries.
 ---
 
 # Rust
@@ -13,3 +13,11 @@ description: Rust coding and testing conventions. Use when writing, changing, or
 - Prefer iterator pipelines (`map`, `filter`, `filter_map`, `collect`); import types and functions with top-level `use` declarations instead of qualifying paths inline, and avoid unnecessary `mut`, `clone`, and blanket lint-silencing attributes.
 - Put `#[cfg(test)]` tests in an adjacent `*_tests.rs` file.
 - Keep `rustfmt` and `clippy` clean on every commit.
+
+## FFI
+
+- Generate `-sys` declarations from headers with bindgen instead of writing them by hand, because hand declarations drift from headers; hand-declare only symbols with no header, and scope `allow` attributes to the generated module.
+- Keep raw pointers and opaque handles inside the unsafe boundary and bind each stateful FFI call to the type that owns the handle, because types and borrows let the compiler prevent caller misuse.
+- Do not expose an `unsafe fn` when safe types or borrows can enforce the contract, because pushing invariants onto callers invites misuse.
+- On every `unsafe` block, write a `SAFETY` comment citing the compiler-unchecked facts and their source (header, source line, or disassembly address), because reviewers verify soundness against the foreign library.
+- Mark a foreign function `C-unwind` only when the library can unwind across it (such as C++ exceptions), because unnecessary unwind ABIs misstate the contract.
