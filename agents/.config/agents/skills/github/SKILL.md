@@ -1,9 +1,9 @@
 ---
-name: github-workflow
+name: github
 description: Creates, checks, and merges GitHub pull requests with the gh CLI. Use when opening, updating, or merging a GitHub PR.
 ---
 
-# GitHub PR workflow
+# GitHub
 
 1. **Local CI:** Run the commands from `.github/workflows/ci.yml` on the candidate revision before pushing.
 2. **Draft:** Once local tests pass, push to the user's fork and open a draft PR with `gh pr create --draft`, then report the PR URL. The user decides when a PR is ready, so run `gh pr ready` only with explicit approval.
