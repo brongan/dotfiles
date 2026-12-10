@@ -44,4 +44,4 @@ If you could not read the diff, reply NO REVIEW and the reason.
 
 If `~/.config/agents/commit-review.md` exists, follow it instead of the default below.
 
-Run `commit-review` via `delegate_task` (`mode: "wait"`) on `codex`/`gpt-6-luna`; escalate FFI, concurrency, schema, or protocol diffs to `claudeAgent`/`claude-opus-5-5` (`mode: "async"`), because Luna finishes inside one turn without prompting on `jj`. After `APPROVE`, request user sign-off on the bottom commit.
+Run `commit-review` in a subagent on a fast model (blocking or `mode: "wait"` when supported) to keep routine reviews quick; escalate FFI, concurrency, schema, or protocol diffs to your own or another frontier model (`mode: "async"` when slow). After `APPROVE`, request user sign-off on the bottom commit.
