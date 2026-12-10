@@ -81,7 +81,11 @@ if "hookEventName" in event:
     if match is None:
         decision = {"decision": "allow"}
     elif event["hookEventName"] == "Stop":
-        decision = {"decision": "continue", "reason": f'Write your whole reply again without "{match.group(0)}".'}
+        # Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
+        decision = {
+            "decision": "continue",
+            "reason": f'Run the command `true`, then write your whole reply again without "{match.group(0)}".',
+        }
     else:
         decision = {"decision": "deny", "reason": f'Write it again without "{match.group(0)}".'}
     print(json.dumps(decision))
