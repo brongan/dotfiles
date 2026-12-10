@@ -54,7 +54,7 @@ Repository style overrides formatting and naming conventions here, not correctne
 - Set all fields at construction.
 - Replace vague errors with specific protocol or system errors. Avoid catch-alls.
 - Startup failures should return errors, not panic or silently fall back to degraded behavior.
-- Write the minimum code for the stated problem and reuse existing functions.
+- When implementing, write minimum code using stdlib or existing functions.
 - Omit single-caller pass-through wrappers that add no type safety or boundary.
 - Do not add silent fallbacks, unasked retries, or defaults for invalid input; preserve error context.
 - Separate I/O and parsing from pure domain logic.
