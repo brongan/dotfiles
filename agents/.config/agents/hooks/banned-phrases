@@ -1,6 +1,5 @@
 #!/usr/bin/python3 -I
-"""Claude and Codex hook: reject a final reply, or a Bash command that writes a
-commit or PR message, when it contains banned text.
+"""Reject banned text in replies and commit or PR commands.
 
 The hook checks the whole command and each message file it names. It rejects
 chained commands if any argument contains banned text. When a command writes
@@ -8,7 +7,7 @@ and then uses a message file, the hook skips the file because it does not exist
 yet, but checks its text when it appears in the command itself, such as in a
 heredoc.
 
-Both harnesses treat exit 0 with no output as success, and treat exit 2 as a
+Claude and Codex treat exit 0 with no output as success, and treat exit 2 as a
 rejection with the reason on stderr for PreToolUse and for Codex Stop. With
 the `claude-stop` argument, which only Claude Code's Stop hook passes, the
 script writes the reason as `additionalContext` JSON under
@@ -54,18 +53,39 @@ def command_text(command: str) -> str:
     return "\n".join([command, *(c for p in paths if (c := read_message_file(p)) is not None)])
 
 
+# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
+def last_antigravity_reply(transcript: Path) -> str:
+    for line in reversed(transcript.read_text(encoding="utf-8").splitlines()):
+        if line.strip() and (step := json.loads(line)).get("type") == "PLANNER_RESPONSE":
+            return step.get("content") or ""
+    return ""
+
+
 def event_text(event: dict) -> str:
-    match event.get("hook_event_name"):
-        case "Stop":
+    match event:
+        case {"hook_event_name": "Stop"}:
             return event.get("last_assistant_message") or ""
-        case "PreToolUse":
+        case {"hook_event_name": "PreToolUse"}:
             return command_text(event["tool_input"]["command"])
+        case {"hookEventName": "Stop", "terminationReason": "NO_TOOL_CALL"}:
+            return last_antigravity_reply(Path(event["transcriptPath"]).with_name("transcript_full.jsonl"))
+        case {"hookEventName": "PreToolUse"}:
+            return command_text(event["toolCall"]["args"]["CommandLine"])
         case _:
             return ""
 
 
-match = BANNED.search(event_text(json.load(sys.stdin)))
-if match:
+event = json.load(sys.stdin)
+match = BANNED.search(event_text(event))
+if "hookEventName" in event:
+    if match is None:
+        decision = {"decision": "allow"}
+    elif event["hookEventName"] == "Stop":
+        decision = {"decision": "continue", "reason": f'Write your whole reply again without "{match.group(0)}".'}
+    else:
+        decision = {"decision": "deny", "reason": f'Write it again without "{match.group(0)}".'}
+    print(json.dumps(decision))
+elif match:
     if sys.argv[1:] == ["claude-stop"]:
         feedback = f'Write your whole reply again without "{match.group(0)}".'
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": feedback}}))
