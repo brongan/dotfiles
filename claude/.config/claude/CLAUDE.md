@@ -1,5 +1,4 @@
-@/home/brong/.config/AGENTS.md
-@/home/brong/.config/agents/home.md
+@~/.config/AGENTS.md
 
 ## Prose
 
