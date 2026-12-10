@@ -6,6 +6,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 
 - Follow instructions and dictated prompts exactly, except typos.
 - Use jj, never git. If git is required, run it inside the repo, never git -C.
+- Run repo-level `jj` commands without `cd` or `-R` (workspaces share one store); put `-R <path>` after the subcommand for another repo or worktree so grants match.
 - Fix a line in the commit that added it, except on a GitHub PR that is ready for review or has human comments; append one commit per feedback round there to keep incremental diffs intact.
 - Clone only with approval into `~/ws/` to keep checkouts in one place.
 - Edit files in place. Filesystem snapshots keep old versions, and backup copies only add clutter.
