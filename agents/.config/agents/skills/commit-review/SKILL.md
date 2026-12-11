@@ -1,6 +1,6 @@
 ---
 name: commit-review
-description: Runs the adversarial commit review protocol before presenting or uploading changes. Use on every candidate revision before user review, CL upload, or PR push.
+description: Candidate revisions before user review, CL upload, or PR push.
 ---
 
 # Commit review

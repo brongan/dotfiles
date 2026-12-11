@@ -1,6 +1,6 @@
 ---
 name: implementation
-description: Use when writing or reviewing code.
+description: Writing or reviewing code.
 ---
 
 # Implementation

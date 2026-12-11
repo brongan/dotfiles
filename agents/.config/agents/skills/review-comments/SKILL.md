@@ -1,6 +1,6 @@
 ---
 name: review-comments
-description: Addresses human reviewer comments on CLs and PRs, one comment at a time with user approval. Use when changing code in response to reviewer feedback. Don't use for self-review.
+description: Human reviewer comments on CLs or PRs (not self-review).
 ---
 
 # Review comments

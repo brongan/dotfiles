@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Rust coding, FFI, and testing conventions. Use when writing, changing, or reviewing Rust code, bindings, or wrappers over foreign libraries.
+description: Rust code, FFI bindings, and foreign-library wrappers.
 ---
 
 # Rust

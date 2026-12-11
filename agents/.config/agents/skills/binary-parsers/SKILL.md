@@ -1,6 +1,6 @@
 ---
 name: binary-parsers
-description: Rules for parsing and serializing binary wire formats. Use when writing or changing a parser or serializer for binary data.
+description: Binary wire-format parsers and serializers.
 ---
 
 # Binary parsers
