@@ -23,5 +23,5 @@ Repository style overrides formatting and naming conventions here, not correctne
 - Write one test per behavior, as idiomatic in the language.
 - Do not add test-only hooks, flags, or exported helpers to production code.
 - Test your own behavior, not stdlib wrappers or coverage targets; prefer existing build or lint checks, and never commit check scripts or evidence files.
-- Document public modules and APIs for callers; write inline comments only for surprising reasons the code cannot show, as full sentences.
+- Write comments (including doc comments) as full sentences only for non-obvious contracts or reasons, because repeating surrounding code or comments adds noise and drift.
 - The schema file is the source of truth. Once a change is on main, apply it to live databases with hand-written DDL kept out of the repo.

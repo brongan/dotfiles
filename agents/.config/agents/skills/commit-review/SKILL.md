@@ -20,7 +20,7 @@ Read `jj diff -r $revid`. Read each repo file at $revid with `jj file show -r $r
 - Data is stringly or loosely typed, optional without reason, or has a second convention beside an existing one.
 - Logic or state is duplicated, here or with existing code.
 - A function both queries and computes.
-- A name or comment is unclear, wrong for what it holds, or restates code.
+- A name is unclear or wrong, or any comment (including doc comments) is wrong or repeats surrounding code or comments.
 - A test only mirrors the implementation or a mock.
 - The diff does more than one thing (rename, move, refactor, behavior).
 - It is wrong for repeated or concurrent use, or leaves data behind.
