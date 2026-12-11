@@ -1,11 +1,12 @@
 ---
 name: github
-description: GitHub PR links, creation, checks, and merges.
+description: GitHub PR links, creation, checks, merges, and gh queries.
 ---
 
 # GitHub
 
 - **PR references:** Write GitHub PRs as markdown links (`[#1069](https://github.com/<owner>/<repo>/pull/1069)`), never a bare `#1069`, because bare numbers do not link outside GitHub.
+- **CLI limits:** Pass `--limit 1000` to `gh` list and search commands, because they return 30 results by default and drop the rest without warning.
 
 1. **Local CI:** Run the commands from `.github/workflows/ci.yml` on the candidate revision before pushing.
 2. **Draft:** Once local tests pass, push to the user's fork and open a draft PR with `gh pr create --draft`, then report the PR URL. The user decides when a PR is ready, so run `gh pr ready` only with explicit approval.

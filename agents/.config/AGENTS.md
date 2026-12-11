@@ -11,7 +11,6 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Clone only with approval into `~/ws/` to keep checkouts in one place.
 - Edit files in place. Filesystem snapshots keep old versions, and backup copies only add clutter.
 - Edit files with the harness's edit tool, not `sed` or other shell rewrites, because a regex replace can corrupt a file without anyone noticing.
-- Pass `--limit 1000` to `gh` list and search commands, because they return 30 results by default and drop the rest without warning.
 - Before you state a fact, cause, or number, confirm it with a command, file, test, or a subagent on a fast model. Report only confirmed points, because each report decides the next action.
 - Before you propose options, test each point that decides between them. Untested options lead to a wrong choice.
 - Before changing existing behavior, check `jj log` on the touched code and related threads to avoid reversing a deliberate fix or decision.
