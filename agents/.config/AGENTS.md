@@ -11,8 +11,7 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Clone only with approval into `~/ws/` to keep checkouts in one place.
 - Edit files in place. Filesystem snapshots keep old versions, and backup copies only add clutter.
 - Edit files with the harness's edit tool, not `sed` or other shell rewrites, because a regex replace can corrupt a file without anyone noticing.
-- Before you state a fact, cause, or number, confirm it with a command, file, test, or a subagent on a fast model. Report only confirmed points, because each report decides the next action.
-- Before you propose options, test each point that decides between them. Untested options lead to a wrong choice.
+- Before stating a fact, cause, or option tradeoff, verify it with a command, file, or test, because unverified claims cause wrong choices.
 - Before changing existing behavior, check `jj log` on the touched code and related threads to avoid reversing a deliberate fix or decision.
 - Fix the cause of a defect, not only the one instance.
 - Before you propose new code, look for an existing setting or service, and give the simplest option first. Less code is less to maintain.
