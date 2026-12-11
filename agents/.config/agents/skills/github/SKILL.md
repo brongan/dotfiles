@@ -7,6 +7,7 @@ description: GitHub PR links, creation, checks, merges, and gh queries.
 
 - **Links:** Format PRs as `[#1069](https://github.com/<owner>/<repo>/pull/1069)`, not bare `#1069` (unlinked outside GitHub).
 - **CLI limits:** Pass `--limit 1000` to `gh` list/search commands (default 30 drops extra results silently).
+- **Branching:** Branch independent PRs from `main@origin`; rebase stacked PRs onto `main@origin` after the base merges before requesting human review (GitHub diffs unmerged bases).
 
 1. **Local CI:** Pass `.github/workflows/ci.yml` commands before pushing (catches failures locally).
 2. **Draft:** Push to the fork, run `gh pr create --draft`, report the URL. Run `gh pr ready` only with explicit approval (opens PR for human review).
