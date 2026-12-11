@@ -46,10 +46,10 @@ def read_message_file(path: Path) -> str | None:
         return None
 
 
-def command_text(command: str) -> str:
+def command_text(command: str, cwd: Path) -> str:
     if not MESSAGE_COMMAND.search(command):
         return ""
-    paths = (Path(next(filter(None, m.groups()))).expanduser() for m in MESSAGE_FILE.finditer(command))
+    paths = (cwd / Path(next(filter(None, m.groups()))).expanduser() for m in MESSAGE_FILE.finditer(command))
     return "\n".join([command, *(c for p in paths if (c := read_message_file(p)) is not None)])
 
 
@@ -66,11 +66,11 @@ def event_text(event: dict) -> str:
         case {"hook_event_name": "Stop"}:
             return event.get("last_assistant_message") or ""
         case {"hook_event_name": "PreToolUse"}:
-            return command_text(event["tool_input"]["command"])
+            return command_text(event["tool_input"]["command"], Path(event["cwd"]).expanduser())
         case {"hookEventName": "Stop", "terminationReason": "NO_TOOL_CALL"}:
             return last_antigravity_reply(Path(event["transcriptPath"]).with_name("transcript_full.jsonl"))
         case {"hookEventName": "PreToolUse"}:
-            return command_text(event["toolCall"]["args"]["CommandLine"])
+            return command_text(event["toolCall"]["args"]["CommandLine"], Path(event["cwd"]).expanduser())
         case _:
             return ""
 
