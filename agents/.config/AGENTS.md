@@ -40,5 +40,4 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 2. Implement the smallest meaningfully reviewable diff. Do not include unrelated changes.
 3. During iteration, run focused tests and checks; run the project's full precommit checks once the diff is ready for review.
 4. Before every review, reread the exact final diff against requested behavior, preferences, skills, and repo standards, and fix what fails, because narrow fixes hide design defects and adversarial reviewers miss them.
-5. Set the commit message with the `commit-messages` skill, then load the `commit-review` skill and run it against the exact candidate revision.
-6. On `BLOCK`, fix the defect and rerun clean until `APPROVE`.
+5. Set the commit message with the `commit-messages` skill, then load and run the `commit-review` skill against the exact candidate revision.
