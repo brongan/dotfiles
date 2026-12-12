@@ -15,7 +15,6 @@ Not on a Google machine: read ~/.config/agents/home.md first.
 - Before changing existing behavior, check `jj log` on the touched code and related threads to avoid reversing a deliberate fix or decision.
 - Fix the cause of a defect, not only the one instance.
 - Before you propose new code, look for an existing setting or service, and give the simplest option first. Less code is less to maintain.
-- Before you propose a change to agent instructions, check it against Anthropic's prompting best practices: say when it applies, what to do, and why. Do this check without a request.
 - State a strong disagreement once with the reason, then follow the user's decision.
 
 ## Replies
