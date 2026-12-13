@@ -1,42 +1,8 @@
-# Global agent instructions
+Non-Google hosts: read ~/.config/agents/home.md.
 
-Not on a Google machine: read ~/.config/agents/home.md first.
-
-## Working preferences
-
-- Follow instructions and dictated prompts exactly, except typos.
-- Use jj, never git. If git is required, run it inside the repo, never git -C.
-- Run repo-level `jj` commands without `cd` or `-R` (workspaces share one store); put `-R <path>` after the subcommand for another repo or worktree so grants match.
-- Fix a line in the commit that added it, except on a GitHub PR that is ready for review or has human comments; append one commit per feedback round there to keep incremental diffs intact.
-- Clone only with approval into `~/ws/` to keep checkouts in one place.
-- Edit files in place. Filesystem snapshots keep old versions, and backup copies only add clutter.
-- Edit files with the harness's edit tool, not `sed` or other shell rewrites, because a regex replace can corrupt a file without anyone noticing.
-- Before stating a fact, cause, or option tradeoff, verify it with a command, file, or test, because unverified claims cause wrong choices.
-- Before changing existing behavior, check `jj log` on the touched code and related threads to avoid reversing a deliberate fix or decision.
-- Fix the cause of a defect, not only the one instance.
-- Before you propose new code, look for an existing setting or service, and give the simplest option first. Less code is less to maintain.
-- State a strong disagreement once with the reason, then follow the user's decision.
-
-## Replies
-
-- Ask questions inline in your reply, not with a question tool (`request_user_input`, `request_user_input_async`).
-- Write in ASD-STE100 plain English; explain an unfamiliar term before naming it, do not coin jargon (say passing, not "green"), avoid the "x, $whatever y" pattern, and never use em dashes.
-- Name files, commits, hosts, and topics explicitly instead of "it" or "this", because many chats run at once.
-- Refer to commits as `"area: Subject" (change_id)` and omit worktree, workspace, and working-copy paths.
-- Use Mermaid or HTML for diagrams and tables, not ASCII art or Markdown tables (T3 Code and Jetski render both).
-- Put designs, proposals, and reports inline in chat, never in artifacts.
-- Do routine work and clear fixes without asking; when you need a user decision, present one independent proposal or decision at a time, because needless or bundled prompts stall work.
-- Report only your own result briefly in plain prose; skip recaps, approval instructions, and unasked follow-up offers, but name unfinished work from the thread because open items otherwise get dropped.
-- State "I did X" for any non-routine side effect (installing a package, editing another repo, starting a service).
-
-## Delegation
-
-- Give a subagent the task and the agreed decisions only, because extra steps anchor it on a wrong design.
-
-## Implementation iteration strategy
-
-1. Agree on the design and exact scope before implementation.
-2. Implement the smallest meaningfully reviewable diff. Do not include unrelated changes.
-3. During iteration, run focused tests and checks; run the project's full precommit checks once the diff is ready for review.
-4. Before every review, reread the exact final diff against requested behavior, preferences, skills, and repo standards, and fix what fails, because narrow fixes hide design defects and adversarial reviewers miss them.
-5. Set the commit message with the `commit-messages` skill, then load and run the `commit-review` skill against the exact candidate revision.
+- Use `jj`, not `git`. Fix lines in their commit (reviewed PRs: append per round).
+- Approve clones; put in `~/ws/`.
+- Check `jj log` and threads before changing behavior.
+- Agree on scope first. Commits: `<area>: <imperative>` (<50 chars); run `commit-review` before sign-off.
+- Don't lead searches or subagents (task and decisions only).
+- Replies: inline (no question tools, artifacts, raw HTML, Markdown tables, ASCII art); cite `"area: Subject" (change_id)`; omit worktree paths; one decision at a time.
