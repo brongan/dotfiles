@@ -87,7 +87,6 @@ alias ip="ip -c"
 alias rm="rm -i"
 alias grep="grep --color=auto"
 alias diff="delta"
-alias pass="gopass"
 alias watch=viddy
 alias sudoedit="sudo -e"
 
@@ -108,9 +107,6 @@ fi
 
 alias vim="nvim"
 alias pass="passage"
-if (($+commands[btop])); then
-    alias top="btop"
-fi
 
 if (($+commands[kitty])); then
     alias s="kitten ssh"
