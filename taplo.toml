@@ -1,2 +1,4 @@
+exclude = [".submodules/**"]
+
 [formatting]
 indent_string = "\t"

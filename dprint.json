@@ -1,6 +1,7 @@
 {
 	"useTabs": true,
 	"excludes": [
+		".submodules/**",
 		"wlogout/.config/wlogout/style.css"
 	],
 	"plugins": [

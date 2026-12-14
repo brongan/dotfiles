@@ -1,2 +1,4 @@
+extend-exclude = [".submodules"]
+
 [format]
 indent-style = "tab"

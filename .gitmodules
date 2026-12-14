@@ -1,3 +1,6 @@
 [submodule "google"]
 	path = google
 	url = sso://user/brennantracy/google
+[submodule "rust-skills"]
+	path = .submodules/rust-skills
+	url = https://github.com/google/rust-skills.git
