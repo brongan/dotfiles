@@ -142,6 +142,23 @@ atuin-fzf() {
     return $ret
 }
 
+# Jump to open T3 Code repos and worktrees
+rj() {
+    local dir
+    dir=$(t3-repo-jump "$@") || return
+    [[ -n "$dir" ]] || return 0
+    builtin cd -- "$dir"
+}
+
+_rj_widget() {
+    local dir
+    dir=$(t3-repo-jump </dev/tty)
+    [[ -n "$dir" ]] || { zle redisplay; return 0; }
+    zle push-line
+    BUFFER=" builtin cd -- ${(q)dir}"
+    zle accept-line
+}
+
 # ------------------------------------------------------------------------------
 # 5. Completions
 # ------------------------------------------------------------------------------
@@ -197,6 +214,13 @@ if (($+commands[atuin])); then
     eval "$(atuin init zsh)"
     zle -N atuin-fzf
     bindkey '^R' atuin-fzf
+fi
+
+# Repo jump
+if (($+commands[t3-repo-jump])); then
+    zle -N _rj_widget
+    bindkey -M viins '^G' _rj_widget
+    bindkey -M vicmd '^G' _rj_widget
 fi
 
 # Google

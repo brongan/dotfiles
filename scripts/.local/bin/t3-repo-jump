@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+T3_DB="${T3CODE_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/t3code}/userdata/statev2.sqlite"
+export JJ_LOG_TMPL='change_id.shortest(8) ++ " " ++ separate(" ", bookmarks, description.first_line()) ++ "\n"'
+
+fzf_pick() {
+	local rc=0
+	SHELL=/bin/sh fzf --ansi --no-multi --no-select-1 --delimiter=$'\t' --with-nth=2.. --accept-nth=1 \
+		--height=40% --reverse --preview-window='right,55%,border-left,<100(down,6,border-top)' "$@" || rc=$?
+	((rc == 0 || rc == 1 || rc == 130)) || return "$rc"
+}
+
+# CASE WHEN json_valid(...) matches T3 Code's covering index so settled rows skip JSON parsing.
+rows=$(
+	sqlite3 -bail -readonly -batch -list -noheader -separator $'\x1f' -cmd '.timeout 500' "$T3_DB" <<'SQL'
+WITH open_ids AS (
+	SELECT thread_id, project_id, updated_at
+	FROM orchestration_v2_projection_threads
+	WHERE deleted_at IS NULL AND archived_at IS NULL
+		AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.parentThreadId') END) IS NULL
+		AND COALESCE(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END, '') != 'settled'
+		AND ((CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledAt') END) IS NULL
+			OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END) = 'unsettled')
+)
+SELECT path, MAX(is_wt)
+FROM (
+	SELECT
+		rtrim(COALESCE(NULLIF(json_extract(t.payload_json, '$.worktreePath'), ''), p.workspace_root), '/') AS path,
+		rtrim(COALESCE(NULLIF(json_extract(t.payload_json, '$.worktreePath'), ''), p.workspace_root), '/') != rtrim(p.workspace_root, '/') AS is_wt,
+		o.updated_at
+	FROM open_ids o
+	JOIN orchestration_v2_projection_threads t ON t.thread_id = o.thread_id
+	JOIN projection_projects p ON p.project_id = o.project_id
+	WHERE p.deleted_at IS NULL AND p.archived_at IS NULL
+		AND p.workspace_root NOT LIKE '%/t3code/scratch%'
+)
+GROUP BY path
+ORDER BY MAX(updated_at) DESC;
+SQL
+)
+
+repos=""
+while IFS=$'\x1f' read -r p is_wt; do
+	[[ -d "$p" ]] || continue
+	if ((is_wt)); then
+		printf -v line '%s\t\033[36m%s\033[0m\n' "$p" "${p##*/}"
+	else
+		printf -v line '%s\t%s\n' "$p" "${p##*/}"
+	fi
+	repos+="$line"
+done <<<"$rows"
+[[ -n "$repos" ]] || exit 0
+
+out=$(fzf_pick --prompt='repo> ' --expect=alt-enter --query="$*" \
+	--preview='jj --color=always --ignore-working-copy --no-pager -R {1} log --no-graph -n 5 -r "::@ & ~root()" -T "$JJ_LOG_TMPL"' \
+	<<<"${repos%$'\n'}")
+mapfile -t sel <<<"$out"
+[[ -n "${sel[1]:-}" ]] || exit 0
+dir="${sel[1]}"
+
+if [[ "${sel[0]}" == alt-enter && -d "$dir/.jj" ]]; then
+	cd -- "$dir"
+	revs=$(jj --color=always --ignore-working-copy --no-pager log --no-graph -n 50 \
+		-r '(::@ | (mutable() & ~description(exact:""))) & ~root()' \
+		-T 'if(current_working_copy, "@", commit_id.short(12)) ++ "\t" ++ '"$JJ_LOG_TMPL")
+	if [[ -n "$revs" ]]; then
+		rev=$(fzf_pick --prompt='rev> ' \
+			--preview='jj --color=always --ignore-working-copy --no-pager show --stat {1}' \
+			<<<"$revs")
+		if [[ -n "$rev" ]]; then
+			rc=0
+			jj --ignore-working-copy show "$rev" </dev/tty >/dev/tty || rc=$?
+			((rc == 0 || rc == 3 || rc == 141)) || exit "$rc"
+		fi
+	fi
+fi
+
+printf '%s\n' "$dir"
