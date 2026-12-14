@@ -5,4 +5,4 @@ Non-Google hosts: read ~/.config/agents/home.md.
 - Check `jj log` and threads before changing behavior.
 - Agree on scope first. Commits: `<area>: <imperative>` (<50 chars); run `commit-review` before sign-off.
 - Don't lead searches or subagents (task and decisions only).
-- Replies: inline (no question tools, artifacts, raw HTML, Markdown tables, ASCII art); cite `"area: Subject" (change_id)`; omit worktree paths; one decision at a time.
+- Replies: inline (no question tools, artifacts, Markdown tables, ASCII art); cite `"area: Subject" (change_id)`; omit worktree paths; one decision at a time.
