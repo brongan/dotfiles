@@ -7,6 +7,9 @@ Environment=T3CODE_PORT=3773
 Environment=T3CODE_HOST=0.0.0.0
 Environment=T3CODE_HOME=%h/.local/share/t3code
 Environment=T3CODE_LOG_LEVEL=Warn
+Environment=T3CODE_TRACE_TIMING_ENABLED=false
+Environment=T3CODE_TRACE_MIN_LEVEL=Warn
+Environment=T3CODE_TRACE_FILE=%t/t3code-server.trace.ndjson
 WorkingDirectory=%h
 ExecStart=/opt/t3code-nightly-bin/t3code /opt/t3code-nightly-bin/resources/app.asar/apps/server/dist/bin.mjs serve
 Restart=always
