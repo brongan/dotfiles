@@ -4,5 +4,5 @@ description: GitHub PRs and gh queries.
 ---
 
 - Link PRs `[#N](url)`. `gh` list/search: `--limit 1000`.
-- Open `--draft` using `commit-messages` for title and content, formatting the body in concise Markdown (backticks for symbols, inline spec links, blank line before diagrams, no boilerplate `Why`/`Before`/`After` headings). Use Mermaid diagrams when they help, and back claims with evidence. Verify the PR body before asking for review; ask before PR templates, `gh pr ready`, or `--auto`.
-- No merge commits or unresolved threads. 1-commit PRs: fast-forward `main` if allowed.
+- Open `--draft` using `commit-messages` for title and content, formatting the body in concise Markdown (backticks for symbols, inline spec links, blank line before diagrams, no boilerplate `Why`/`Before`/`After` headings). Use Mermaid diagrams when they help, and back claims with evidence. Verify the PR body before asking for review; ask before PR templates or mailing a PR (`gh pr ready` plus requesting a reviewer).
+- Merge once reviewers approve and CI passes, or enable `--auto` once marked ready. No merge commits or unresolved threads. 1-commit PRs: fast-forward `main` if allowed.
