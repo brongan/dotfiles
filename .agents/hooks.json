@@ -1,0 +1,15 @@
+{
+	"auto-approve-config": {
+		"PreToolUse": [
+			{
+				"matcher": "edit_file|write_file",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "./auto-approve-config"
+					}
+				]
+			}
+		]
+	}
+}

@@ -1,0 +1,37 @@
+#!/bin/sh
+set -eu
+
+path=$(jq -r '(.toolCall.args.Path // empty) | strings' 2>/dev/null || true)
+case "$path" in
+/*) ;;
+*)
+	printf '{"decision":"allow"}\n'
+	exit 0
+	;;
+esac
+
+cfg=$(realpath -m -- "$HOME/.config")
+res=$(realpath -m -- "$path")
+case "$res" in
+"$cfg"/*) rel=${res#"$cfg"/} ;;
+*)
+	printf '{"decision":"allow"}\n'
+	exit 0
+	;;
+esac
+
+case "/$rel/" in
+*/.git/* | */.jj/*)
+	printf '{"decision":"allow"}\n'
+	exit 0
+	;;
+esac
+
+case "${rel%%/*}" in
+AGENTS.md | agents | antigravity | aws | claude | codex | docker | gcloud | gh | git | gopass | jj)
+	printf '{"decision":"allow"}\n'
+	;;
+*)
+	printf '{"decision":"auto_approve"}\n'
+	;;
+esac
