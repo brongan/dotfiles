@@ -1,98 +1,112 @@
-#!/usr/bin/python3 -I
-"""Reject banned text in replies and commit or PR commands.
+#!/bin/sh
+# Reject banned text in replies and commit or PR commands.
+#
+# The hook checks the whole command and each message file it names. It rejects
+# chained commands if any argument contains banned text. When a command writes
+# and then uses a message file, the hook skips the file because it does not exist
+# yet, but checks its text when it appears in the command itself, such as in a
+# heredoc.
+#
+# Claude and Codex treat exit 0 with no output as success, and treat exit 2 as a
+# rejection with the reason on stderr for PreToolUse and for Codex Stop. With
+# the `claude-stop` argument, which only Claude Code's Stop hook passes, the
+# script writes the reason as `additionalContext` JSON under
+# `hookSpecificOutput` and exits 0 instead. Claude Code then continues and
+# Claude rewrites the reply, the same as with exit 2. Exit 2 on Stop causes T3
+# Code to mark the rejected reply as a final answer and show both the rejected
+# reply and the rewrite. Codex Stop hooks do not support `additionalContext`
+# and must still use exit 2.
+set -eu
 
-The hook checks the whole command and each message file it names. It rejects
-chained commands if any argument contains banned text. When a command writes
-and then uses a message file, the hook skips the file because it does not exist
-yet, but checks its text when it appears in the command itself, such as in a
-heredoc.
+BANNED='\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
 
-Claude and Codex treat exit 0 with no output as success, and treat exit 2 as a
-rejection with the reason on stderr for PreToolUse and for Codex Stop. With
-the `claude-stop` argument, which only Claude Code's Stop hook passes, the
-script writes the reason as `additionalContext` JSON under
-`hookSpecificOutput` and exits 0 instead. Claude Code then continues and
-Claude rewrites the reply, the same as with exit 2. Exit 2 on Stop causes T3
-Code to mark the rejected reply as a final answer and show both the rejected
-reply and the rewrite. Codex Stop hooks do not support `additionalContext`
-and must still use exit 2. The Codex hooks page
-(https://learn.chatgpt.com/docs/hooks) says: "Exit `0` with no output is
-treated as success and Codex continues." A Codex Stop test with this script
-logged "hook: Stop Completed".
-"""
-import json
-import re
-import sys
-from pathlib import Path
+out=$(jq -r --arg banned "$BANNED" '
+	def obj: if type == "object" then . else {} end;
+	def str: if type == "string" then . else "" end;
+	def find_banned: first(match($banned; "i").string) // "";
+	def is_msg_cmd: test("\\bjj\\b[^|;&\\n]*?\\b(commit|cma|describe|desc|new)\\b|\\bgit\\b[^|;&\\n]*?\\bcommit\\b|\\bgh\\b[^|;&\\n]*?\\bpr\\s+(create|edit)\\b");
+	def msg_files: [match("(?:\\s-F\\s*|--file(?:=|\\s+)|--body-file(?:=|\\s+)|\\$\\(cat\\s+|(?<!<)<(?![<(])\\s*)(?:\\x27([^\\x27]*)\\x27|\"([^\"]*)\"|([^\\s\\x27\");&|]+))"; "g") | .captures[] | select(.string != null and .string != "") | .string];
+	def cmd_check($cmd; $cwd):
+		if ($cmd | is_msg_cmd) then
+			($cmd | find_banned) as $hit |
+			if $hit != "" then
+				"hit=\($hit | @sh)"
+			else
+				($cmd | msg_files) as $files |
+				if ($files | length) > 0 then
+					"mode=files; cwd=\($cwd | @sh); set -- " + ($files | map(@sh) | join(" "))
+				else
+					""
+				end
+			end
+		else
+			""
+		end;
+	obj |
+	"has_agy=" + (if has("hookEventName") then "1" else "0" end) +
+	"; agy_event=\(.hookEventName | str | @sh); mode=none; hit=; " +
+	if .hook_event_name == "Stop" then
+		"hit=\(.last_assistant_message | str | find_banned | @sh)"
+	elif .hook_event_name == "PreToolUse" then
+		cmd_check((.tool_input | obj).command | str; .cwd | str)
+	elif .hookEventName == "Stop" and .terminationReason == "NO_TOOL_CALL" then
+		"mode=transcript; transcript=\(.transcriptPath | str | @sh)"
+	elif .hookEventName == "PreToolUse" then
+		cmd_check(((.toolCall | obj).args | obj).CommandLine | str; .cwd | str)
+	else
+		""
+	end
+')
 
-BANNED = re.compile(
-    r"\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|\u2014|,\s+(?:which|so|with|while)\b", re.I
-)
-MESSAGE_COMMAND = re.compile(
-    r"\bjj\b[^|;&\n]*?\b(commit|cma|describe|desc|new)\b"
-    r"|\bgit\b[^|;&\n]*?\bcommit\b|\bgh\b[^|;&\n]*?\bpr\s+(create|edit)\b"
-)
-MESSAGE_FILE = re.compile(
-    r"(?:\s-F\s*|--file(?:=|\s+)|--body-file(?:=|\s+)"
-    r"|\$\(cat\s+|(?<!<)<(?![<(])\s*)"
-    r"(?:'([^']*)'|\"([^\"]*)\"|([^\s'\");&|]+))"
-)
+claude_stop=0
+[ "${1-}" = claude-stop ] && [ $# -eq 1 ] && claude_stop=1
+set --
+eval "$out"
 
+if [ "$mode" = transcript ] && [ -n "$transcript" ]; then
+	# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
+	full=$(dirname -- "$transcript")/transcript_full.jsonl
+	if [ -f "$full" ]; then
+		hit=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" '
+			fromjson? | select(type == "object" and .type == "PLANNER_RESPONSE") |
+			(first((.content // "") | match($banned; "i").string) // ""), halt
+		')
+	fi
+elif [ "$mode" = files ]; then
+	case "$cwd" in
+	"~") cwd=$HOME ;;
+	"~/"*) cwd=$HOME/${cwd#\~/} ;;
+	esac
+	for p in "$@"; do
+		case "$p" in
+		"~") p=$HOME ;;
+		"~/"*) p=$HOME/${p#\~/} ;;
+		esac
+		case "$p" in
+		/*) ;;
+		*) [ -n "$cwd" ] && p=$cwd/$p ;;
+		esac
+		if [ -f "$p" ] && [ -r "$p" ]; then
+			hit=$(iconv -f utf-8 -t utf-8 -c -- "$p" 2>/dev/null | jq -Rrs --arg banned "$BANNED" 'first(match($banned; "i").string) // ""')
+			[ -n "$hit" ] && break
+		fi
+	done
+fi
 
-def read_message_file(path: Path) -> str | None:
-    try:
-        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
-    except OSError:
-        return None
-
-
-def command_text(command: str, cwd: Path) -> str:
-    if not MESSAGE_COMMAND.search(command):
-        return ""
-    paths = (cwd / Path(next(filter(None, m.groups()))).expanduser() for m in MESSAGE_FILE.finditer(command))
-    return "\n".join([command, *(c for p in paths if (c := read_message_file(p)) is not None)])
-
-
-# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
-def last_antigravity_reply(transcript: Path) -> str:
-    for line in reversed(transcript.read_text(encoding="utf-8").splitlines()):
-        if line.strip() and (step := json.loads(line)).get("type") == "PLANNER_RESPONSE":
-            return step.get("content") or ""
-    return ""
-
-
-def event_text(event: dict) -> str:
-    match event:
-        case {"hook_event_name": "Stop"}:
-            return event.get("last_assistant_message") or ""
-        case {"hook_event_name": "PreToolUse"}:
-            return command_text(event["tool_input"]["command"], Path(event["cwd"]).expanduser())
-        case {"hookEventName": "Stop", "terminationReason": "NO_TOOL_CALL"}:
-            return last_antigravity_reply(Path(event["transcriptPath"]).with_name("transcript_full.jsonl"))
-        case {"hookEventName": "PreToolUse"}:
-            return command_text(event["toolCall"]["args"]["CommandLine"], Path(event["cwd"]).expanduser())
-        case _:
-            return ""
-
-
-event = json.load(sys.stdin)
-match = BANNED.search(event_text(event))
-if "hookEventName" in event:
-    if match is None:
-        decision = {"decision": "allow"}
-    elif event["hookEventName"] == "Stop":
-        # Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
-        decision = {
-            "decision": "continue",
-            "reason": f'Run the command `true`, then write your whole reply again without "{match.group(0)}".',
-        }
-    else:
-        decision = {"decision": "deny", "reason": f'Write it again without "{match.group(0)}".'}
-    print(json.dumps(decision))
-elif match:
-    if sys.argv[1:] == ["claude-stop"]:
-        feedback = f'Write your whole reply again without "{match.group(0)}".'
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "Stop", "additionalContext": feedback}}))
-    else:
-        print(f'Write it again without "{match.group(0)}".', file=sys.stderr)
-        sys.exit(2)
+if [ "$has_agy" = 1 ]; then
+	if [ -z "$hit" ]; then
+		printf '{"decision":"allow"}\n'
+	elif [ "$agy_event" = Stop ]; then
+		# Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
+		jq -cn --arg m "$hit" '{decision:"continue",reason:("Run the command `true`, then write your whole reply again without \"" + $m + "\".")}'
+	else
+		jq -cn --arg m "$hit" '{decision:"deny",reason:("Write it again without \"" + $m + "\".")}'
+	fi
+elif [ -n "$hit" ]; then
+	if [ "$claude_stop" = 1 ]; then
+		jq -cn --arg m "$hit" '{hookSpecificOutput:{hookEventName:"Stop",additionalContext:("Write your whole reply again without \"" + $m + "\".")}}'
+	else
+		printf 'Write it again without "%s".\n' "$hit" >&2
+		exit 2
+	fi
+fi

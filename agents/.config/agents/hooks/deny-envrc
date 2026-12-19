@@ -1,76 +1,80 @@
-#!/usr/bin/python3 -I
-"""Claude Code, Codex, and Antigravity PreToolUse hook: deny reads to .envrc.
+#!/bin/sh
+# Claude Code, Codex, and Antigravity PreToolUse hook: deny reads to .envrc.
+#
+# Grep skips hidden dotfiles during directory searches unless path or glob
+# targets them, and Claude Code's Read(**/.envrc) deny rule excludes .envrc
+# from recursive searches as well.
+set -eu
 
-Grep skips hidden dotfiles during directory searches unless path or glob
-targets them, and Claude Code's Read(**/.envrc) deny rule excludes .envrc
-from recursive searches as well.
-"""
+out=$(jq -r '
+	def obj: if type == "object" then . else {} end;
+	def str: if type == "string" then . else "" end;
+	def envrc: type == "string" and test("(^|[^A-Za-z0-9_.-])\\.envrc($|[^A-Za-z0-9_.-])");
+	obj | (.cwd | str) as $cwd |
+	if .hookEventName == "PreToolUse" then
+		(.toolCall | obj) as $tc |
+		($tc.args | obj) as $a |
+		if $tc.name == "read_file" then
+			"kind=agy mode=path cwd=\($cwd | @sh) path=\($a.Path | str | @sh)"
+		elif $tc.name == "run_command" and ($a.CommandLine | envrc) then
+			"kind=agy mode=deny"
+		else
+			"kind=agy mode=allow"
+		end
+	elif .hook_event_name == "PreToolUse" then
+		(.tool_input | obj) as $a |
+		if .tool_name == "Read" then
+			"kind=cc mode=path cwd=\($cwd | @sh) path=\($a.file_path | str | @sh)"
+		elif .tool_name == "Grep" then
+			if ($a.glob | envrc) then
+				"kind=cc mode=deny"
+			else
+				"kind=cc mode=path cwd=\($cwd | @sh) path=\($a.path | str | @sh)"
+			end
+		elif .tool_name == "Bash" and ($a.command | envrc) then
+			"kind=cc mode=deny"
+		else
+			"kind=cc mode=allow"
+		end
+	else
+		"kind=other mode=allow"
+	end
+')
+eval "$out"
 
-import json
-import re
-import sys
-from pathlib import Path
+if [ "$mode" = path ] && [ -n "$path" ]; then
+	case "$path" in
+	.envrc | */.envrc) mode=deny ;;
+	*)
+		case "$path" in
+		"~") path=$HOME ;;
+		"~/"*) path=$HOME/${path#\~/} ;;
+		esac
+		case "$path" in
+		/*) ;;
+		*)
+			case "$cwd" in
+			"~") cwd=$HOME ;;
+			"~/"*) cwd=$HOME/${cwd#\~/} ;;
+			esac
+			[ -n "$cwd" ] && path=$cwd/$path
+			;;
+		esac
+		res=$(realpath -m -- "$path" 2>/dev/null || true)
+		case "$res" in
+		.envrc | */.envrc) mode=deny ;;
+		esac
+		;;
+	esac
+fi
 
-REASON = "Reading .envrc is denied."
-ENVRC = re.compile(r"(?:^|[^A-Za-z0-9_.-])\.envrc(?=$|[^A-Za-z0-9_.-])")
-
-
-def is_envrc_path(raw: object, cwd: Path | None) -> bool:
-	if not isinstance(raw, str) or not raw:
-		return False
-	raw_path = Path(raw)
-	if raw_path.name == ".envrc":
-		return True
-	try:
-		path = raw_path.expanduser()
-		if cwd is not None and not path.is_absolute():
-			path = cwd / path
-		return path.resolve().name == ".envrc"
-	except (OSError, RuntimeError, ValueError):
-		return False
-
-
-def has_envrc(text: object) -> bool:
-	return isinstance(text, str) and bool(ENVRC.search(text))
-
-
-def is_denied(tool_name: object, tool_input: object, cwd: Path | None) -> bool:
-	if not isinstance(tool_input, dict):
-		return False
-	match tool_name:
-		case "Read":
-			return is_envrc_path(tool_input.get("file_path"), cwd)
-		case "Grep":
-			return is_envrc_path(tool_input.get("path"), cwd) or has_envrc(
-				tool_input.get("glob")
-			)
-		case "Bash":
-			return has_envrc(tool_input.get("command"))
-		case "read_file":
-			return is_envrc_path(tool_input.get("Path"), cwd)
-		case "run_command":
-			return has_envrc(tool_input.get("CommandLine"))
-		case _:
-			return False
-
-
-event = json.load(sys.stdin)
-cwd_raw = event.get("cwd") if isinstance(event, dict) else None
-cwd = Path(cwd_raw).expanduser() if isinstance(cwd_raw, str) and cwd_raw else None
-if isinstance(event, dict) and event.get("hookEventName") == "PreToolUse":
-	tool_call = event.get("toolCall")
-	denied = isinstance(tool_call, dict) and is_denied(
-		tool_call.get("name"), tool_call.get("args"), cwd
-	)
-	print(
-		json.dumps(
-			{"decision": "deny", "reason": REASON} if denied else {"decision": "allow"}
-		)
-	)
-elif (
-	isinstance(event, dict)
-	and event.get("hook_event_name") == "PreToolUse"
-	and is_denied(event.get("tool_name"), event.get("tool_input"), cwd)
-):
-	print(REASON, file=sys.stderr)
-	sys.exit(2)
+if [ "$kind" = agy ]; then
+	if [ "$mode" = deny ]; then
+		printf '{"decision":"deny","reason":"Reading .envrc is denied."}\n'
+	else
+		printf '{"decision":"allow"}\n'
+	fi
+elif [ "$kind" = cc ] && [ "$mode" = deny ]; then
+	printf 'Reading .envrc is denied.\n' >&2
+	exit 2
+fi
