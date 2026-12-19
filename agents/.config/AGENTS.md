@@ -5,6 +5,7 @@ Non-Google hosts: read ~/.config/agents/home.md.
 - Approve clones; put in `~/ws/`.
 - Approve exact text before commenting or messaging humans.
 - Check `jj log` and threads before changing behavior.
-- Agree on scope first. Commits: use `commit-messages`; run `commit-review` before sign-off.
+- Agree on scope first; simplest design first; fix causes, not symptoms. Commits: use `commit-messages`; self-review the diff and run `commit-review` before sign-off (one commit at a time, bottom first).
 - Don't lead searches or subagents (task and decisions only).
-- Replies: inline (no question tools, artifacts, Markdown tables, ASCII art); cite `"area: Subject" (change_id)`; omit worktree paths; one decision at a time.
+- Code: one test per behavior; comments only for non-obvious contracts or reasons; no single-caller pass-through wrappers.
+- Replies: brief, inline (no question tools, artifacts, Markdown tables, ASCII art, recaps, or unasked offers); cite `"area: Subject" (change_id)`; omit worktree paths; one decision at a time.
