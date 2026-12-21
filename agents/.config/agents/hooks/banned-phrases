@@ -23,30 +23,26 @@ BANNED='\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which
 out=$(jq -r --arg banned "$BANNED" '
 	def obj: if type == "object" then . else {} end;
 	def str: if type == "string" then . else "" end;
-	def find_banned: first(match($banned; "i").string) // "";
+	def find_banned: [match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n");
 	def is_msg_cmd: test("\\bjj\\b[^|;&\\n]*?\\b(commit|cma|describe|desc|new)\\b|\\bgit\\b[^|;&\\n]*?\\bcommit\\b|\\bgh\\b[^|;&\\n]*?\\bpr\\s+(create|edit)\\b");
 	def msg_files: [match("(?:\\s-F\\s*|--file(?:=|\\s+)|--body-file(?:=|\\s+)|\\$\\(cat\\s+|(?<!<)<(?![<(])\\s*)(?:\\x27([^\\x27]*)\\x27|\"([^\"]*)\"|([^\\s\\x27\");&|]+))"; "g") | .captures[] | select(.string != null and .string != "") | .string];
 	def cmd_check($cmd; $cwd):
 		if ($cmd | is_msg_cmd) then
-			($cmd | find_banned) as $hit |
-			if $hit != "" then
-				"hit=\($hit | @sh)"
+			"hits=\($cmd | find_banned | @sh)" +
+			(($cmd | msg_files) as $files |
+			if ($files | length) > 0 then
+				"; mode=files; cwd=\($cwd | @sh); set -- " + ($files | map(@sh) | join(" "))
 			else
-				($cmd | msg_files) as $files |
-				if ($files | length) > 0 then
-					"mode=files; cwd=\($cwd | @sh); set -- " + ($files | map(@sh) | join(" "))
-				else
-					""
-				end
-			end
+				""
+			end)
 		else
 			""
 		end;
 	obj |
 	"has_agy=" + (if has("hookEventName") then "1" else "0" end) +
-	"; agy_event=\(.hookEventName | str | @sh); mode=none; hit=; " +
+	"; agy_event=\(.hookEventName | str | @sh); mode=none; hits=; " +
 	if .hook_event_name == "Stop" then
-		"hit=\(.last_assistant_message | str | find_banned | @sh)"
+		"hits=\(.last_assistant_message | str | find_banned | @sh)"
 	elif .hook_event_name == "PreToolUse" then
 		cmd_check((.tool_input | obj).command | str; .cwd | str)
 	elif .hookEventName == "Stop" and .terminationReason == "NO_TOOL_CALL" then
@@ -67,12 +63,14 @@ if [ "$mode" = transcript ] && [ -n "$transcript" ]; then
 	# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
 	full=$(dirname -- "$transcript")/transcript_full.jsonl
 	if [ -f "$full" ]; then
-		hit=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" '
+		hits=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" '
 			fromjson? | select(type == "object" and .type == "PLANNER_RESPONSE") |
-			(first((.content // "") | match($banned; "i").string) // ""), halt
+			((.content // "") | [match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n")), halt
 		')
 	fi
 elif [ "$mode" = files ]; then
+	nl='
+'
 	case "$cwd" in
 	"~") cwd=$HOME ;;
 	"~/"*) cwd=$HOME/${cwd#\~/} ;;
@@ -87,26 +85,34 @@ elif [ "$mode" = files ]; then
 		*) [ -n "$cwd" ] && p=$cwd/$p ;;
 		esac
 		if [ -f "$p" ] && [ -r "$p" ]; then
-			hit=$(iconv -f utf-8 -t utf-8 -c -- "$p" 2>/dev/null | jq -Rrs --arg banned "$BANNED" 'first(match($banned; "i").string) // ""')
-			[ -n "$hit" ] && break
+			file_hits=$(iconv -f utf-8 -t utf-8 -c -- "$p" 2>/dev/null | jq -Rrs --arg banned "$BANNED" '[match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n")')
+			[ -n "$file_hits" ] && hits="${hits:+$hits$nl}$file_hits"
 		fi
 	done
 fi
 
+if [ -n "$hits" ]; then
+	hits=$(printf '%s\n' "$hits" | jq -Rnr '
+		[inputs | select(. != "")] |
+		reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) |
+		map(tojson) | join(", ")
+	')
+fi
+
 if [ "$has_agy" = 1 ]; then
-	if [ -z "$hit" ]; then
+	if [ -z "$hits" ]; then
 		printf '{"decision":"allow"}\n'
 	elif [ "$agy_event" = Stop ]; then
 		# Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
-		jq -cn --arg m "$hit" '{decision:"continue",reason:("Run the command `true`, then write your whole reply again without \"" + $m + "\".")}'
+		jq -cn --arg m "$hits" '{decision:"continue",reason:("Run the command `true`, then write your whole reply again without " + $m + ".")}'
 	else
-		jq -cn --arg m "$hit" '{decision:"deny",reason:("Write it again without \"" + $m + "\".")}'
+		jq -cn --arg m "$hits" '{decision:"deny",reason:("Write it again without " + $m + ".")}'
 	fi
-elif [ -n "$hit" ]; then
+elif [ -n "$hits" ]; then
 	if [ "$claude_stop" = 1 ]; then
-		jq -cn --arg m "$hit" '{hookSpecificOutput:{hookEventName:"Stop",additionalContext:("Write your whole reply again without \"" + $m + "\".")}}'
+		jq -cn --arg m "$hits" '{hookSpecificOutput:{hookEventName:"Stop",additionalContext:("Write your whole reply again without " + $m + ".")}}'
 	else
-		printf 'Write it again without "%s".\n' "$hit" >&2
+		printf 'Write it again without %s.\n' "$hits" >&2
 		exit 2
 	fi
 fi
