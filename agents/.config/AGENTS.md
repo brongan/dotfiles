@@ -4,7 +4,7 @@ Non-Google hosts: read ~/.config/agents/home.md.
 - Reuse PRs/CLs; close/drop only if asked, never offer.
 - Approve clones; put in `~/ws/`.
 - Approve exact text before comments or messages to humans (not bot commands).
-- Check `jj log` and threads before changing behavior.
+- Verify facts, causes, and actual behavior before claiming or acting; check `jj log` and threads before changing behavior.
 - Agree on scope first; simplest design first; fix causes, not symptoms. Commits: use `commit-messages`; self-review the diff and run `commit-review` before sign-off (one commit at a time, bottom first).
 - Don't lead searches or subagents (task and decisions only).
 - Code: one test per behavior; comments only for non-obvious contracts or reasons; no single-caller pass-through wrappers.
