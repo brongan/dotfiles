@@ -3,7 +3,7 @@
 		"Stop": [
 			{
 				"hooks": [
-					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases" }
+					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases codex-stop" }
 				]
 			}
 		],
@@ -11,7 +11,7 @@
 			{
 				"matcher": "Bash",
 				"hooks": [
-					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases" }
+					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases pretool" }
 				]
 			},
 			{

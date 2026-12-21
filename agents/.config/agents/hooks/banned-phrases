@@ -1,118 +1,74 @@
 #!/bin/sh
 # Reject banned text in replies and commit or PR commands.
 #
-# The hook checks the whole command and each message file it names. It rejects
-# chained commands if any argument contains banned text. When a command writes
-# and then uses a message file, the hook skips the file because it does not exist
-# yet, but checks its text when it appears in the command itself, such as in a
-# heredoc.
+# Mode arg (required): claude-stop, codex-stop, agy-stop, pretool, agy-pretool.
 #
-# Claude and Codex treat exit 0 with no output as success, and treat exit 2 as a
-# rejection with the reason on stderr for PreToolUse and for Codex Stop. With
-# the `claude-stop` argument, which only Claude Code's Stop hook passes, the
-# script writes the reason as `additionalContext` JSON under
-# `hookSpecificOutput` and exits 0 instead. Claude Code then continues and
-# Claude rewrites the reply, the same as with exit 2. Exit 2 on Stop causes T3
-# Code to mark the rejected reply as a final answer and show both the rejected
-# reply and the rewrite. Codex Stop hooks do not support `additionalContext`
-# and must still use exit 2.
+# PreToolUse checks the command text (inline messages and heredocs).
+#
+# Claude and Codex treat exit 0 with no output as success, and exit 2 with the
+# reason on stderr as rejection. Claude Code's Stop hook uses `claude-stop` to
+# emit `additionalContext` JSON and exit 0 so T3 Code does not show both the
+# rejected reply and the rewrite. Codex Stop hooks lack `additionalContext` and
+# use exit 2.
 set -eu
 
 BANNED='\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
+JQ_FIND='def obj: if type == "object" then . else {} end; def str: if type == "string" then . else "" end; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
+JQ_MSG_CMD='def is_msg_cmd: test("\\bjj\\b[^|;&\\n]*?\\b(commit|cma|describe|desc|new)\\b|\\bgit\\b[^|;&\\n]*?\\bcommit\\b|\\bgh\\b[^|;&\\n]*?\\bpr\\s+(create|edit)\\b"); '
 
-out=$(jq -r --arg banned "$BANNED" '
-	def obj: if type == "object" then . else {} end;
-	def str: if type == "string" then . else "" end;
-	def find_banned: [match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n");
-	def is_msg_cmd: test("\\bjj\\b[^|;&\\n]*?\\b(commit|cma|describe|desc|new)\\b|\\bgit\\b[^|;&\\n]*?\\bcommit\\b|\\bgh\\b[^|;&\\n]*?\\bpr\\s+(create|edit)\\b");
-	def msg_files: [match("(?:\\s-F\\s*|--file(?:=|\\s+)|--body-file(?:=|\\s+)|\\$\\(cat\\s+|(?<!<)<(?![<(])\\s*)(?:\\x27([^\\x27]*)\\x27|\"([^\"]*)\"|([^\\s\\x27\");&|]+))"; "g") | .captures[] | select(.string != null and .string != "") | .string];
-	def cmd_check($cmd; $cwd):
-		if ($cmd | is_msg_cmd) then
-			"hits=\($cmd | find_banned | @sh)" +
-			(($cmd | msg_files) as $files |
-			if ($files | length) > 0 then
-				"; mode=files; cwd=\($cwd | @sh); set -- " + ($files | map(@sh) | join(" "))
-			else
-				""
-			end)
-		else
-			""
-		end;
-	obj |
-	"has_agy=" + (if has("hookEventName") then "1" else "0" end) +
-	"; agy_event=\(.hookEventName | str | @sh); mode=none; hits=; " +
-	if .hook_event_name == "Stop" then
-		"hits=\(.last_assistant_message | str | find_banned | @sh)"
-	elif .hook_event_name == "PreToolUse" then
-		cmd_check((.tool_input | obj).command | str; .cwd | str)
-	elif .hookEventName == "Stop" and .terminationReason == "NO_TOOL_CALL" then
-		"mode=transcript; transcript=\(.transcriptPath | str | @sh)"
-	elif .hookEventName == "PreToolUse" then
-		cmd_check(((.toolCall | obj).args | obj).CommandLine | str; .cwd | str)
-	else
-		""
-	end
-')
-
-claude_stop=0
-[ "${1-}" = claude-stop ] && [ $# -eq 1 ] && claude_stop=1
-set --
-eval "$out"
-
-if [ "$mode" = transcript ] && [ -n "$transcript" ]; then
-	# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
-	full=$(dirname -- "$transcript")/transcript_full.jsonl
-	if [ -f "$full" ]; then
-		hits=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" '
-			fromjson? | select(type == "object" and .type == "PLANNER_RESPONSE") |
-			((.content // "") | [match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n")), halt
-		')
-	fi
-elif [ "$mode" = files ]; then
-	nl='
-'
-	case "$cwd" in
-	"~") cwd=$HOME ;;
-	"~/"*) cwd=$HOME/${cwd#\~/} ;;
-	esac
-	for p in "$@"; do
-		case "$p" in
-		"~") p=$HOME ;;
-		"~/"*) p=$HOME/${p#\~/} ;;
-		esac
-		case "$p" in
-		/*) ;;
-		*) [ -n "$cwd" ] && p=$cwd/$p ;;
-		esac
-		if [ -f "$p" ] && [ -r "$p" ]; then
-			file_hits=$(iconv -f utf-8 -t utf-8 -c -- "$p" 2>/dev/null | jq -Rrs --arg banned "$BANNED" '[match($banned; "gi").string | gsub("\\s+"; " ")] | join("\n")')
-			[ -n "$file_hits" ] && hits="${hits:+$hits$nl}$file_hits"
-		fi
-	done
-fi
-
-if [ -n "$hits" ]; then
-	hits=$(printf '%s\n' "$hits" | jq -Rnr '
-		[inputs | select(. != "")] |
-		reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) |
-		map(tojson) | join(", ")
-	')
-fi
-
-if [ "$has_agy" = 1 ]; then
-	if [ -z "$hits" ]; then
-		printf '{"decision":"allow"}\n'
-	elif [ "$agy_event" = Stop ]; then
-		# Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
-		jq -cn --arg m "$hits" '{decision:"continue",reason:("Run the command `true`, then write your whole reply again without " + $m + ".")}'
-	else
-		jq -cn --arg m "$hits" '{decision:"deny",reason:("Write it again without " + $m + ".")}'
-	fi
-elif [ -n "$hits" ]; then
-	if [ "$claude_stop" = 1 ]; then
+mode=${1-}
+[ $# -eq 1 ] || mode=""
+case "$mode" in
+claude-stop)
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
+	if [ -n "$hits" ]; then
 		jq -cn --arg m "$hits" '{hookSpecificOutput:{hookEventName:"Stop",additionalContext:("Write your whole reply again without " + $m + ".")}}'
-	else
+	fi
+	;;
+codex-stop)
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
+	if [ -n "$hits" ]; then
 		printf 'Write it again without %s.\n' "$hits" >&2
 		exit 2
 	fi
-fi
+	;;
+agy-stop)
+	transcript=$(jq -r 'if type == "object" and .terminationReason == "NO_TOOL_CALL" then .transcriptPath // "" else "" end')
+	hits=""
+	if [ -n "$transcript" ]; then
+		# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
+		full=$(dirname -- "$transcript")/transcript_full.jsonl
+		if [ -f "$full" ]; then
+			hits=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" "$JQ_FIND"'
+				fromjson? | select(type == "object" and .type == "PLANNER_RESPONSE") |
+				(.content | find_banned), halt
+			')
+		fi
+	fi
+	if [ -z "$hits" ]; then
+		printf '{"decision":"allow"}\n'
+	else
+		# Running a tool before the rewrite clears T3 Code's closingAssistantSegments and lets T3 Code fold the rejected reply.
+		jq -cn --arg m "$hits" '{decision:"continue",reason:("Run the command `true`, then write your whole reply again without " + $m + ".")}'
+	fi
+	;;
+pretool)
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | (.tool_input | obj).command | str | if is_msg_cmd then find_banned else "" end')
+	if [ -n "$hits" ]; then
+		printf 'Write it again without %s.\n' "$hits" >&2
+		exit 2
+	fi
+	;;
+agy-pretool)
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | ((.toolCall | obj).args | obj).CommandLine | str | if is_msg_cmd then find_banned else "" end')
+	if [ -z "$hits" ]; then
+		printf '{"decision":"allow"}\n'
+	else
+		jq -cn --arg m "$hits" '{decision:"deny",reason:("Write it again without " + $m + ".")}'
+	fi
+	;;
+*)
+	printf 'usage: %s claude-stop|codex-stop|agy-stop|pretool|agy-pretool\n' "$0" >&2
+	exit 2
+	;;
+esac
