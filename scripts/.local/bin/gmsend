@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if (($# > 0)); then
+	printf 'usage: gmsend < message.eml\n' >&2
+	exit 64
+fi
+creds=$(passage show Email/workspace.google.com/me@brongan.com.oauth)
+form=$(jq -er 'if all(.client_id, .client_secret, .refresh_token; type == "string" and length > 0) then "data = \"grant_type=refresh_token&client_id=\(.client_id | @uri)&client_secret=\(.client_secret | @uri)&refresh_token=\(.refresh_token | @uri)\"" else error("missing oauth fields") end' <<< "$creds")
+if ! resp=$(curl -sS --fail-with-body --config - https://oauth2.googleapis.com/token <<< "$form"); then
+	[[ -n $resp ]] && printf '%s\n' "$resp" >&2
+	exit 1
+fi
+token=$(jq -er '.access_token | strings | select(length > 0)' <<< "$resp")
+if ! resp=$(curl -sS --fail-with-body --config /dev/fd/3 -H 'Content-Type: message/rfc822' --data-binary @- 'https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media' 3<<< "header = \"Authorization: Bearer $token\""); then
+	[[ -n $resp ]] && printf '%s\n' "$resp" >&2
+	exit 1
+fi
