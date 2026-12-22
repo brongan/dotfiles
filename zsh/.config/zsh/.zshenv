@@ -1,10 +1,13 @@
 # ------------------------------------------------------------------------------
 # XDG Base Directories
 # ------------------------------------------------------------------------------
-# Systemd user services read xdg.conf instead of .zshenv, while SSH and TTY
+# Systemd user services read environment.d instead of .zshenv, while SSH and TTY
 # logins do not inherit the systemd user environment.
 set -a
 source "${HOME}/.config/environment.d/xdg.conf"
+if [[ -n "$XDG_RUNTIME_DIR" && -f "${HOME}/.config/environment.d/yubikey-agent.conf" ]]; then
+    source "${HOME}/.config/environment.d/yubikey-agent.conf"
+fi
 set +a
 
 # ------------------------------------------------------------------------------
