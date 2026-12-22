@@ -1,7 +1,7 @@
 Non-Google hosts: read ~/.config/agents/home.md.
 
 - Use `jj`, not `git`. Fix lines in their commit (reviewed PRs: append per round).
-- Reuse PRs/CLs; close/drop only if asked, never offer.
+- Reuse PRs/CLs (one active thread each); close/drop only if asked, never offer.
 - Approve clones; put in `~/ws/`.
 - Approve exact text before comments or messages to humans (not bot commands).
 - Verify facts, causes, and actual behavior before claiming or acting; check `jj log` and threads before changing behavior.
