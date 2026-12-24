@@ -1,0 +1,255 @@
+#!/bin/sh
+# Reject server-side GitHub branch and commit writes.
+#
+# Mode arg (required): pretool, agy-pretool.
+set -eu
+
+REASON="Do not update branches or create commits server-side via GitHub. Rebase locally and push signed commits with jj."
+
+mode=${1-}
+[ $# -eq 1 ] || mode=""
+case "$mode" in
+pretool | agy-pretool) ;;
+*)
+	printf 'usage: %s pretool|agy-pretool\n' "$0" >&2
+	exit 2
+	;;
+esac
+
+allow() {
+	if [ "$mode" = agy-pretool ]; then
+		printf '{"decision":"allow"}\n'
+	fi
+	exit 0
+}
+
+deny() {
+	if [ "$mode" = agy-pretool ]; then
+		jq -cn --arg r "$1" '{decision:"deny",reason:$r}'
+		exit 0
+	fi
+	printf '%s\n' "$1" >&2
+	exit 2
+}
+
+payload=$(cat)
+case "$payload" in
+*gh*) ;;
+*) allow ;;
+esac
+
+status=0
+cmd=$(printf '%s' "$payload" | jq -r --arg mode "$mode" '
+def obj: if type == "object" then . else {} end;
+def str: if type == "string" then . else "" end;
+
+obj |
+if $mode == "agy-pretool" then
+	(.toolCall | obj) as $tc |
+	if $tc.name == "run_command" then ($tc.args | obj).CommandLine | str else "" end
+else
+	if .tool_name == "Bash" then (.tool_input | obj).command | str else "" end
+end
+' 2>&1) || status=$?
+
+[ "$status" -eq 0 ] || deny "Could not parse hook payload ($cmd)."
+
+case "$cmd" in
+*gh*) ;;
+*) allow ;;
+esac
+
+status=0
+ast=$(printf '%s\n' "$cmd" | shfmt -ln=bash -tojson 2>&1) || status=$?
+[ "$status" -eq 0 ] && [ -n "$ast" ] || deny "Could not parse shell command ($ast)."
+
+set +e
+printf '%s\n' "$ast" | jq -e --arg cmd "$cmd" '
+def part($dq):
+	if .Type == "Lit" then
+		(.Value | gsub("\\\\\\n"; "") |
+		 if $dq then gsub("\\\\(?<c>[\"$`\\\\])"; "\(.c)")
+		 else gsub("\\\\(?<c>[\\s\\S])"; "\(.c)") end)
+	elif .Type == "SglQuoted" then
+		(if .Dollar then (.Value | gsub("\\\\(?<c>[nrt\\x27\"\\\\])"; ({"n":"\n","r":"\r","t":"\t"}[.c] // .c))) else .Value end)
+	elif .Type == "DblQuoted" then (.Parts // [] | map(part(true)) | join(""))
+	else "\u001f"
+	end;
+
+def args: [.Args[]? | (.Parts // [] | map(part(false)) | join(""))];
+
+def split_s:
+	[match("(?:\\x27[^\\x27]*\\x27|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|\\\\[\\s\\S]|[^\\s\\x27\"])+"; "g").string |
+	 [scan("\\x27[^\\x27]*\\x27|\"(?:\\\\[\\s\\S]|[^\"\\\\])*\"|\\\\[\\s\\S]|[^\\s\\x27\"\\\\]+") |
+	  if startswith("\u0027") then .[1:-1]
+	  elif startswith("\"") then .[1:-1] | gsub("\\\\(?<c>[\"$`\\\\\\n])"; "\(.c)")
+	  elif startswith("\\") then .[1:]
+	  else .
+	  end] | join("")];
+
+def skip_flags($short; $long):
+	if length == 0 then []
+	elif .[0] == "--" then .[1:]
+	elif .[0] | startswith("--") then
+		(if ($long != "" and (.[0] | test("^--(?:" + $long + ")$"))) then 2 else 1 end) as $n |
+		.[$n:] | skip_flags($short; $long)
+	elif (.[0] | startswith("-")) and (.[0] != "-") then
+		(if $short != "" then ((.[0] | capture("^-[^-" + $short + "]*(?<f>[" + $short + "])(?<v>[\\s\\S]*)$")?) // null) else null end) as $m |
+		(if ($m != null and $m.v == "") then 2 else 1 end) as $n |
+		.[$n:] | skip_flags($short; $long)
+	else .
+	end;
+
+def unwrap_env($split):
+	if length == 0 then []
+	elif .[0] == "--" then .[1:]
+	elif .[0] == "-" or (.[0] | test("^[A-Za-z_][A-Za-z0-9_]*=")) then .[1:] | unwrap_env($split)
+	elif .[0] | startswith("--") then
+		if $split and (.[0] | test("^--split-string(?:=|$)")) then
+			(if .[0] | contains("=") then (.[0] | sub("^[^=]*="; "") | split_s) + .[1:]
+			 elif length > 1 then (.[1] | split_s) + .[2:]
+			 else []
+			 end) | unwrap_env(false)
+		elif .[0] | test("^--(?:unset|chdir|argv0)$") then .[2:] | unwrap_env($split)
+		else .[1:] | unwrap_env($split)
+		end
+	elif (.[0] | startswith("-")) and (.[0] != "-") then
+		((.[0] | capture("^-[^-uCaS]*(?<f>[uCaS])(?<v>[\\s\\S]*)$")?) // null) as $m |
+		if $m == null then .[1:] | unwrap_env($split)
+		elif $m.f == "S" then
+			if $split | not then .[1:] | unwrap_env(false)
+			elif $m.v != "" then (($m.v | split_s) + .[1:]) | unwrap_env(false)
+			elif length > 1 then ((.[1] | split_s) + .[2:]) | unwrap_env(false)
+			else []
+			end
+		elif $m.v == "" then .[2:] | unwrap_env($split)
+		else .[1:] | unwrap_env($split)
+		end
+	else .
+	end;
+
+def unwrap:
+	if length == 0 then []
+	elif .[0] | test("^[A-Za-z_][A-Za-z0-9_]*=") then .[1:] | unwrap
+	else
+		(.[0] | sub(".*/"; "")) as $cmd0 |
+		if $cmd0 == "env" then .[1:] | unwrap_env(true) | unwrap
+		elif $cmd0 == "exec" then .[1:] | skip_flags("a"; "") | unwrap
+		elif $cmd0 | IN("command","nohup") then .[1:] | skip_flags(""; "") | unwrap
+		elif $cmd0 == "xargs" then
+			.[1:] | skip_flags("adEILnPs"; "arg-file|delimiter|max-args|max-chars|max-lines|max-procs|process-slot-var") | unwrap
+		else .
+		end
+	end;
+
+def has_graphql_mutation:
+	test("\\b(?:updatePullRequestBranch|mergeBranch|createCommitOnBranch|createRef|updateRefs?|deleteRef)\\b");
+
+def has_hdoc:
+	any(.[]?; .Hdoc != null);
+
+def mutating_api($cmd; $has_hdoc; $help):
+	. as $a |
+	def add_field($isF; $isIn; $v):
+		.payload = true | .fields += [$v] |
+		.stdin = (.stdin or ($isIn and $v == "-") or ($isF and ($v | test("^(?:query=)?@?-$")))) |
+		.file = (.file or ($isIn and $v != "-") or ($isF and ($v | test("^(?:query=)?@(?!-$)"))));
+	reduce range(length) as $i (
+		{skip: false, end: false, help: $help, method: null, payload: false, stdin: false, file: false, fields: [], ep: ""};
+		if .end or .skip then (.skip = false)
+		else
+			$a[$i] as $t |
+			if $t == "--" then .end = true | .ep = (if .ep == "" and ($i + 1 < ($a | length)) and ($a[$i + 1] | gsub("\u001f"; "") != "") then $a[$i + 1] else .ep end)
+			elif $t | startswith("--") then
+				if $t | test("^--help(?:=|$)") then
+					if ($t | test("=(?:0|f|F|false|FALSE|False)$")) then .help = false else .help = true end
+				elif $t | test("^--(?:X|method)(?:=|$)") then
+					(if ($t | contains("=")) then {v: ($t | sub("^[^=]*="; "")), s: false}
+					 elif $i + 1 < ($a | length) then {v: $a[$i + 1], s: true}
+					 else {v: "", s: false} end) as $p |
+					.method = ($p.v | ascii_upcase) | .skip = $p.s
+				elif $t | test("^--(?:f|F|raw-field|field|input)(?:=|$)") then
+					(if ($t | contains("=")) then {v: ($t | sub("^[^=]*="; "")), s: false}
+					 elif $i + 1 < ($a | length) then {v: $a[$i + 1], s: true}
+					 else {v: "", s: false} end) as $p |
+					.skip = $p.s | add_field(($t | test("^--(?:F|field)(?:=|$)")); ($t | test("^--input(?:=|$)")); $p.v)
+				elif $t | test("^--(?:header|preview|jq|template|cache|hostname|repo)$") then .skip = true
+				else .
+				end
+			elif ($t | startswith("-")) and ($t != "-") then
+				(($t | capture("^-[^-hXfFHpqtR]*(?<c>[hXfFHpqtR])(?<v>[\\s\\S]*)$")?) // null) as $m |
+				if $m == null then .
+				elif $m.c == "h" then .help = true
+				elif $m.c | IN("H","p","q","t","R") then .skip = ($m.v == "")
+				else
+					(if $m.v != "" then {v: ($m.v | sub("^="; "")), s: false}
+					 elif $i + 1 < ($a | length) then {v: $a[$i + 1], s: true}
+					 else {v: "", s: false} end) as $p |
+					.skip = $p.s |
+					if $m.c == "X" then .method = ($p.v | ascii_upcase)
+					else add_field(($m.c == "F"); false; $p.v)
+					end
+				end
+			elif .ep == "" and ($t | gsub("\u001f"; "") != "") then .ep = $t
+			else .
+			end
+		end
+	) |
+	if .help then false
+	else
+		(.method // (if .payload then "POST" else "GET" end)) as $m |
+		if ($m | IN("", "GET", "HEAD")) then false
+		else
+			(.ep | sub("^https?://[^/]+"; "") | split("?")[0] | gsub("^/+|/+$"; "")) as $ep |
+			if ($ep | ascii_downcase | test("(?:^|/)graphql$")) then
+				(.fields | any(has_graphql_mutation))
+				or .file
+				or (.stdin and (($has_hdoc | not) or ($cmd | has_graphql_mutation)))
+				or ((.fields | any(contains("\u001f"))) and ($cmd | has_graphql_mutation))
+			else
+				$ep | test("(?:^|/)(?:pulls/[^/\\s]+/update-branch|merge-upstream|merges|git/refs?(?:/.*)?|git/commits(?:/.*)?|contents(?:/.*)?)$"; "i")
+			end
+		end
+	end;
+
+def denied_gh($has_hdoc):
+	. as $args |
+	reduce range(length) as $i (
+		{done: false, deny: false, skip: false, help: false, subs: []};
+		if .done or .skip then (.skip = false)
+		else
+			$args[$i] as $t |
+			if $t == "--" then .subs += $args[$i + 1:] | .done = true
+			elif $t | test("^--help(?:=|$)") then
+				if ($t | test("=(?:0|f|F|false|FALSE|False)$")) then .help = false else .help = true end
+			elif $t | test("^--(?:repo|branch|source)$") then .skip = true
+			elif $t | startswith("--") then .
+			elif $t | startswith("-") then
+				(($t | capture("^-[^-hRbs]*(?<c>[hRbs])(?<v>[\\s\\S]*)$")?) // null) as $m |
+				if $m == null then .
+				elif $m.c == "h" then .help = true
+				elif $m.v == "" then .skip = true
+				else .
+				end
+			else
+				.subs += [$t] |
+				if .subs == ["api"] then .help as $h | .deny = ($args[$i + 1:] | mutating_api($cmd; $has_hdoc; $h)) | .done = true
+				else .
+				end
+			end
+		end
+	) |
+	.deny or ((.help | not) and (.subs[:2] | . == ["pr", "update-branch"] or . == ["repo", "sync"]));
+
+any(.. | select(type? == "object" and .Cmd?.Type? == "CallExpr");
+	((.Redirs // []) | has_hdoc) as $has_hdoc |
+	.Cmd | args | unwrap | length > 0 and (.[0] | sub(".*/"; "")) == "gh" and (.[1:] | denied_gh($has_hdoc)))
+' >/dev/null 2>&1
+rc=$?
+set -e
+
+case "$rc" in
+0) deny "$REASON" ;;
+1) allow ;;
+*) deny "Could not inspect shell AST." ;;
+esac
