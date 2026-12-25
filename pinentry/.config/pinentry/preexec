@@ -1,0 +1,1 @@
+[[ -n "${DISPLAY:-}" || -n "${WAYLAND_DISPLAY:-}" ]] && exec /usr/bin/pinentry-qt "$@"
