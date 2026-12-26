@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+cmd=$(jq -r '.toolCall.args? | select(.BypassSandbox == true) | .CommandLine // empty' 2>/dev/null || true)
+if [ -z "$cmd" ] || printf '%s\n' "$cmd" | shfmt -ln=bash -tojson 2>/dev/null | jq -e '
+	any(.. | select(type == "object" and .Type == "CallExpr");
+		((.Args[0].Parts // []) | map(.Value // .Parts[]?.Value // "") | join("")) as $c |
+		((.Args[1].Parts // []) | map(.Value // .Parts[]?.Value // "") | join("")) as $a |
+		($c == "jj" or $c == "git") and ($a | startswith("-")))
+	| not
+' >/dev/null; then
+	printf '{"decision":"allow"}\n'
+else
+	printf '{"decision":"deny","reason":"Omit leading flags before the jj/git subcommand when BypassSandbox is true."}\n'
+fi
