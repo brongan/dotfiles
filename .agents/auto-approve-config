@@ -3,35 +3,15 @@ set -eu
 
 path=$(jq -r '(.toolCall.args.Path // empty) | strings' 2>/dev/null || true)
 case "$path" in
-/*) ;;
-*)
-	printf '{"decision":"allow"}\n'
-	exit 0
+/*)
+	cfg=$(realpath -m -- "$HOME/.config")
+	case "$(realpath -m -- "$path")" in
+	*/.git | */.git/* | */.jj | */.jj/*) ;;
+	"$cfg"/hypr/* | "$cfg"/ironbar/* | "$cfg"/pipewire/* | "$cfg"/wireplumber/* | "$cfg"/dunst/* | "$cfg"/fuzzel/* | "$cfg"/ghostty/* | "$cfg"/kitty/* | "$cfg"/nvim/*)
+		printf '{"decision":"auto_approve"}\n'
+		exit 0
+		;;
+	esac
 	;;
 esac
-
-cfg=$(realpath -m -- "$HOME/.config")
-res=$(realpath -m -- "$path")
-case "$res" in
-"$cfg"/*) rel=${res#"$cfg"/} ;;
-*)
-	printf '{"decision":"allow"}\n'
-	exit 0
-	;;
-esac
-
-case "/$rel/" in
-*/.git/* | */.jj/*)
-	printf '{"decision":"allow"}\n'
-	exit 0
-	;;
-esac
-
-case "${rel%%/*}" in
-AGENTS.md | agents | antigravity | aws | claude | codex | docker | gcloud | gh | git | gopass | jj)
-	printf '{"decision":"allow"}\n'
-	;;
-*)
-	printf '{"decision":"auto_approve"}\n'
-	;;
-esac
+printf '{"decision":"allow"}\n'
