@@ -5,9 +5,10 @@ Non-Google hosts: read ~/.config/agents/home.md.
 - Approve clones; put in `~/ws/`.
 - Approve exact text before comments or messages to humans (not bot commands).
 - Verify facts, causes, and actual behavior before claiming or acting; check `jj log` and threads before changing behavior.
-- Agree on scope first; simplest design first; fix causes, not symptoms.
+- Agree on scope first; simplest design first; follow specs and fix root causes (upstream when needed), not symptoms.
 - Commits: one logical change each (separate refactors from behavior); use `commit-messages`.
 - Show one commit off `main` at a time (bottom first) via `show-diff`; self-review and `commit-review` first.
 - Don't lead searches or subagents (task and decisions only).
-- Code: one test per behavior; comments only for non-obvious contracts or reasons; no single-caller pass-through wrappers.
+- Code: functional core, imperative shell; one shared domain model (no shadow types, dead shims, or copying weak patterns); make invalid states unrepresentable at boundaries; justify optionals (no sentinels); fail loudly without silent fallbacks; reuse stdlib/libraries over hand-rolled code or subprocesses; comments only for non-obvious contracts or reasons; no single-caller pass-through wrappers.
+- Tests: one self-contained DAMP `f(x) = y` test per behavior (minimal inline data; no internal logic or test-only prod code).
 - Replies: brief, inline (no question tools, artifacts, ASCII art, recaps, or unasked offers); state the problem, why, and context instead of files, flags, checks, or worktrees; mention tests only when blocked; end with the answer or next queued decision (one at a time). Never use em dashes, comma-linked clauses ("x, so/which/with/while y"), or "unchanged" / "do/does not change" in replies, commits, or PRs.
