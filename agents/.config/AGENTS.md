@@ -7,7 +7,7 @@ Non-Google hosts: read ~/.config/agents/home.md.
 - Verify facts, causes, and actual behavior before claiming or acting; check `jj log` and threads before changing behavior.
 - Agree on scope first; simplest design first; fix causes, not symptoms.
 - Commits: one logical change each (separate refactors from behavior); use `commit-messages`.
-- Self-review the diff and run `commit-review` before sign-off, upload, or push (one commit at a time, bottom first); skip conflict-free rebases.
+- Present one commit off `main` at a time (bottom first) for sign-off, upload, or push; self-review and run `commit-review` first (skip conflict-free rebases).
 - Don't lead searches or subagents (task and decisions only).
 - Code: one test per behavior; comments only for non-obvious contracts or reasons; no single-caller pass-through wrappers.
 - Replies: brief, inline (no question tools, artifacts, ASCII art, recaps, or unasked offers); omit worktree paths; end with the answer or next queued decision (one at a time). Never use em dashes, comma-linked clauses ("x, so/which/with/while y"), or "unchanged" / "do/does not change" in replies, commits, or PRs.
