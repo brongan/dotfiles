@@ -1,9 +1,9 @@
 #!/bin/sh
-# Reject banned text in replies and commit, PR, or issue commands.
+# Reject banned text in replies, commits, PRs, and issues.
 #
 # Mode arg (required): claude-stop, codex-stop, agy-stop, pretool, agy-pretool.
 #
-# PreToolUse checks the command text (inline messages and heredocs).
+# PreToolUse checks shell commands and T3 Code PR or issue tool payloads.
 #
 # Claude and Codex treat exit 0 with no output as success, and exit 2 with the
 # reason on stderr as rejection. Claude Code's Stop hook uses `claude-stop` to
@@ -14,7 +14,22 @@ set -eu
 
 BANNED='\b(?:all\s+set|unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
 JQ_FIND='def obj: if type == "object" then . else {} end; def str: if type == "string" then . else "" end; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
-JQ_MSG_CMD='def is_msg_cmd: test("(?:^|[|;&\\n(])[ \\t]*(?:jj(?:[ \\t]+-R[ \\t]+\\S+)?[ \\t]+(?:commit|ci|cma|describe|desc|new|squash|split|metaedit)|git(?:[ \\t]+-C[ \\t]+\\S+)?[ \\t]+commit|(?:gh|fj)[ \\t]+(?:pr[ \\t]+(?:create|edit|comment|review)|issue[ \\t]+(?:create|edit|comment)))(?=$|[\\s|;&)<>])"); '
+JQ_MSG_CMD='def is_msg_cmd: test("(?:^|[|;&\\n(])[ \\t]*(?:jj(?:[ \\t]+-R[ \\t]+\\S+)?[ \\t]+(?:commit|ci|cma|describe|desc|new|squash|split|metaedit)|git(?:[ \\t]+-C[ \\t]+\\S+)?[ \\t]+commit|(?:gh|fj)[ \\t]+(?:pr[ \\t]+(?:create|edit|comment|review)|issue[ \\t]+(?:create|edit|comment)))(?=$|[\\s|;&)<>])");
+def tool_text($name; $args; $cmd_key):
+	if ($args[$cmd_key] | type) == "string" then
+		($args[$cmd_key] | if is_msg_cmd then . else "" end)
+	else
+		(if $name == "call_mcp_tool" then
+			if ($args.ServerName | str | test("^t3[-_]code$")) then {t: ($args.ToolName | str), a: ($args.Arguments | obj)} else {t: "", a: {}} end
+		elif ($name | test("^mcp_+t3[-_]code_+")) then
+			{t: ($name | sub("^mcp_+t3[-_]code_+"; "")), a: $args}
+		else {t: "", a: {}} end)
+		| if .t == "tool_call" then {t: (.a.name | str), a: (.a.arguments | obj)} else . end
+		| if (.t | IN("pull_request_create","pull_request_update","pull_request_respond","pull_request_review","create_issue","comment_on_issue")) then
+			[.a.title, .a.body, (.a.comments | if type == "array" then .[] | obj | .body else empty end)]
+			| map(select(type == "string")) | join("\n")
+		else "" end
+	end; '
 
 mode=${1-}
 [ $# -eq 1 ] || mode=""
@@ -53,14 +68,14 @@ agy-stop)
 	fi
 	;;
 pretool)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | (.tool_input | obj).command | str | if is_msg_cmd then find_banned else "" end')
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | tool_text(.tool_name | str; .tool_input | obj; "command") | find_banned')
 	if [ -n "$hits" ]; then
 		printf 'Write it again without %s.\n' "$hits" >&2
 		exit 2
 	fi
 	;;
 agy-pretool)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | ((.toolCall | obj).args | obj).CommandLine | str | if is_msg_cmd then find_banned else "" end')
+	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | (.toolCall | obj) | tool_text(.name | str; .args | obj; "CommandLine") | find_banned')
 	if [ -z "$hits" ]; then
 		printf '{"decision":"allow"}\n'
 	else

@@ -9,7 +9,7 @@
 		],
 		"PreToolUse": [
 			{
-				"matcher": "Bash",
+				"matcher": "Bash|mcp__t3[-_]code__(tool_call|pull_request_(create|update|respond|review)|create_issue|comment_on_issue)",
 				"hooks": [
 					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases pretool" }
 				]

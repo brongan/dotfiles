@@ -5,7 +5,7 @@
 		],
 		"PreToolUse": [
 			{
-				"matcher": "run_command",
+				"matcher": "run_command|call_mcp_tool|mcp_t3-code_(tool_call|pull_request_(create|update|respond|review)|create_issue|comment_on_issue)",
 				"hooks": [
 					{ "type": "command", "command": "$HOME/.config/agents/hooks/banned-phrases agy-pretool" }
 				]
