@@ -3,7 +3,6 @@
 		"commit": "",
 		"pr": ""
 	},
-	"includeCoAuthoredBy": false,
 	"permissions": {
 		"allow": [
 			"Bash(sqlite3 -readonly *ha.home.brongan.com*)",
