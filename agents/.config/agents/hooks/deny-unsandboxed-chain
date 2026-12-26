@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+cmd=$(jq -r '.toolCall.args? | select(.BypassSandbox == true) | .CommandLine // empty' 2>/dev/null || true)
+if [ -z "$cmd" ] || printf '%s\n' "$cmd" | shfmt -ln=bash -tojson 2>/dev/null | jq -e '
+	any(..;
+		(type == "array" and length > 1 and (.[0] | type == "object" and (has("Cmd") or has("Redirs"))))
+		or (type == "object" and (.Background == true or (.Type == "BinaryCmd" and (.Op == "&&" or .Op == "||")))))
+	| not
+' >/dev/null; then
+	printf '{"decision":"allow"}\n'
+else
+	printf '{"decision":"deny","reason":"Run one command per call when BypassSandbox is true. Run local steps in the sandbox."}\n'
+fi

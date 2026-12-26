@@ -21,5 +21,15 @@
 				]
 			}
 		]
+	},
+	"deny-unsandboxed-chain": {
+		"PreToolUse": [
+			{
+				"matcher": "run_command",
+				"hooks": [
+					{ "type": "command", "command": "$HOME/.config/agents/hooks/deny-unsandboxed-chain" }
+				]
+			}
+		]
 	}
 }
