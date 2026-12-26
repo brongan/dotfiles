@@ -1,3 +1,3 @@
 - Push `main` (all remotes) only after approval, if the commit builds; apply live DDL after schema changes land on `main`.
-- Use a separate `jj` worktree in `$T3CODE_HOME/worktrees/` (T3 lacks `jj`) when other agents edit the repo; remove it when done. Memory: ~/.local/share/agents/memory/MEMORY.md.
+- Use a T3 worktree (colocated `jj`) when other agents edit the repo. Memory: ~/.local/share/agents/memory/MEMORY.md.
 - T3 Code: `[dir/file](/abs/path)` links; no text between tool calls; silent on empty notices. Ask before pricier/multi-agent runs.
