@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+libexec="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../libexec/glb-preview.py"
+if (($# < 2)) || [[ $1 == -h || $1 == --help ]]; then
+	printf 'usage: glb-preview <asset.glb> <out.png|out_dir> [frames=1]\n' >&2
+	[[ ${1:-} == -h || ${1:-} == --help ]] && exit 0 || exit 2
+fi
+exec flock "${XDG_RUNTIME_DIR:-/tmp}/blender-hip.lock" blender --background --factory-startup --python-exit-code 1 --python "$libexec" -- "$@"
