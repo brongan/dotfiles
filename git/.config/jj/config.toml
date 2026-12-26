@@ -34,11 +34,23 @@ paginate = "auto"
 merge-editor = "diffconflicts"
 show-cryptographic-signatures = true
 
+[fileset-aliases]
+lock = 'root-glob:"**/{Cargo.lock,flake.lock,bun.lock,go.sum,package-lock.json,pnpm-lock.yaml,yarn.lock,uv.lock,poetry.lock}"'
+nolock = "~lock"
+
 [template-aliases]
 'format_short_cryptographic_signature(sig)' = '''
 	if(sig,
 		sig.status(),
 		"(no sig)",
+	)
+'''
+show_nolock = '''
+	builtin_log_detailed ++
+	if(self.diff("nolock").files(),
+		if(self.diff("lock").files(), self.diff("lock").stat() ++ "\n") ++
+		self.diff("nolock").git(),
+		self.diff().git(),
 	)
 '''
 
@@ -69,6 +81,7 @@ cma = ["commit", "-m"]
 init = ["git", "init", "--colocate"]
 fetch = ["git", "fetch"]
 push = ["git", "push"]
+s = ["show", "--no-patch", "-T", "show_nolock"]
 sync = ["git", "fetch", "--all-remotes"]
 
 [signing]

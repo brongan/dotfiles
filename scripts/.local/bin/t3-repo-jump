@@ -70,7 +70,7 @@ if [[ "${sel[0]}" == alt-enter && -d "$dir/.jj" ]]; then
 			<<<"$revs")
 		if [[ -n "$rev" ]]; then
 			rc=0
-			jj --ignore-working-copy show "$rev" </dev/tty >/dev/tty || rc=$?
+			jj --ignore-working-copy s "$rev" </dev/tty >/dev/tty || rc=$?
 			((rc == 0 || rc == 3 || rc == 141)) || exit "$rc"
 		fi
 	fi
