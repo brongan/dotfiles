@@ -142,7 +142,7 @@ atuin-fzf() {
     return $ret
 }
 
-# Jump to open T3 Code repos and worktrees
+# Jump to open T3 Code repos
 rj() {
     local dir
     dir=$(t3-repo-jump "$@") || return

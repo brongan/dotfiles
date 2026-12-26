@@ -13,41 +13,26 @@ fzf_pick() {
 
 # CASE WHEN json_valid(...) matches T3 Code's covering index so settled rows skip JSON parsing.
 rows=$(
-	sqlite3 -bail -readonly -batch -list -noheader -separator $'\x1f' -cmd '.timeout 500' "$T3_DB" <<'SQL'
-WITH open_ids AS (
-	SELECT thread_id, project_id, updated_at
-	FROM orchestration_v2_projection_threads
-	WHERE deleted_at IS NULL AND archived_at IS NULL
-		AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.parentThreadId') END) IS NULL
-		AND COALESCE(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END, '') != 'settled'
-		AND ((CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledAt') END) IS NULL
-			OR (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.settledOverride') END) = 'unsettled')
-)
-SELECT path, MAX(is_wt)
-FROM (
-	SELECT
-		rtrim(COALESCE(NULLIF(json_extract(t.payload_json, '$.worktreePath'), ''), p.workspace_root), '/') AS path,
-		rtrim(COALESCE(NULLIF(json_extract(t.payload_json, '$.worktreePath'), ''), p.workspace_root), '/') != rtrim(p.workspace_root, '/') AS is_wt,
-		o.updated_at
-	FROM open_ids o
-	JOIN orchestration_v2_projection_threads t ON t.thread_id = o.thread_id
-	JOIN projection_projects p ON p.project_id = o.project_id
-	WHERE p.deleted_at IS NULL AND p.archived_at IS NULL
-		AND p.workspace_root NOT LIKE '%/t3code/scratch%'
-)
+	sqlite3 -bail -readonly -batch -list -noheader -cmd '.timeout 500' "$T3_DB" <<'SQL'
+SELECT rtrim(p.workspace_root, '/') AS path
+FROM orchestration_v2_projection_threads t
+JOIN projection_projects p ON p.project_id = t.project_id
+WHERE t.deleted_at IS NULL AND t.archived_at IS NULL
+	AND (CASE WHEN json_valid(t.payload_json) THEN json_extract(t.payload_json, '$.lineage.parentThreadId') END) IS NULL
+	AND COALESCE(CASE WHEN json_valid(t.payload_json) THEN json_extract(t.payload_json, '$.settledOverride') END, '') != 'settled'
+	AND ((CASE WHEN json_valid(t.payload_json) THEN json_extract(t.payload_json, '$.settledAt') END) IS NULL
+		OR (CASE WHEN json_valid(t.payload_json) THEN json_extract(t.payload_json, '$.settledOverride') END) = 'unsettled')
+	AND p.deleted_at IS NULL AND p.archived_at IS NULL
+	AND p.workspace_root NOT LIKE '%/t3code/scratch%'
 GROUP BY path
-ORDER BY MAX(updated_at) DESC;
+ORDER BY MAX(t.updated_at) DESC;
 SQL
 )
 
 repos=""
-while IFS=$'\x1f' read -r p is_wt; do
+while IFS= read -r p; do
 	[[ -d "$p" ]] || continue
-	if ((is_wt)); then
-		printf -v line '%s\t\033[36m%s\033[0m\n' "$p" "${p##*/}"
-	else
-		printf -v line '%s\t%s\n' "$p" "${p##*/}"
-	fi
+	printf -v line '%s\t%s\n' "$p" "${p##*/}"
 	repos+="$line"
 done <<<"$rows"
 [[ -n "$repos" ]] || exit 0
