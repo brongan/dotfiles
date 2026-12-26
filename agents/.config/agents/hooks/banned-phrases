@@ -12,7 +12,7 @@
 # use exit 2.
 set -eu
 
-BANNED='\b(?:unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
+BANNED='\b(?:all\s+set|unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
 JQ_FIND='def obj: if type == "object" then . else {} end; def str: if type == "string" then . else "" end; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
 JQ_MSG_CMD='def is_msg_cmd: test("\\bjj\\b[^|;&\\n]*?\\b(commit|cma|describe|desc|new|squash|split|metaedit)\\b|\\bgit\\b[^|;&\\n]*?\\bcommit\\b|\\bgh\\b[^|;&\\n]*?\\bpr\\s+(create|edit|comment|review)\\b"); '
 
