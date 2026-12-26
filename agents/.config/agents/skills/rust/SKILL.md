@@ -4,7 +4,7 @@ description: Rust and FFI conventions.
 ---
 
 ## Types & Style
-- Encode invariants in types and typestate instead of runtime checks or doc warnings.
+- Prefer crates over hand-rolled code; encode remaining invariants in types and typestate instead of runtime checks or doc warnings.
 - Accept exact input types and typed wire models instead of unvalidated strings or constant-value fields; borrow or wrap foreign refcounts instead of cloning.
 - Pick the minimal ownership type that matches the lifetime and pinning contract; use nightly features directly in nightly crates instead of type-system workarounds.
 - Treat `pub(crate)`/`pub(super)` as a layering fault; never widen visibility for tests.
