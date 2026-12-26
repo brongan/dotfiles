@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+trellis_home="${TRELLIS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/t3code/trellis}"
+libexec="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/../libexec/trellis2-glb.py"
+
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+	printf 'usage: trellis2-glb <image> <out.glb> [seed=42] [tris=24000]\n'
+	exit 0
+elif (($# < 2)); then
+	printf 'usage: trellis2-glb <image> <out.glb> [seed=42] [tris=24000]\n' >&2
+	exit 2
+fi
+
+export TRELLIS_HOME="$trellis_home"
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:False}"
+export HF_HUB_CACHE="${HF_HUB_CACHE:-$trellis_home/hf-cache}"
+export HF_HUB_OFFLINE="${HF_HUB_OFFLINE:-1}"
+export OPENCV_IO_ENABLE_OPENEXR="${OPENCV_IO_ENABLE_OPENEXR:-1}"
+export PYTHONPATH="$trellis_home/shim:$trellis_home/src${PYTHONPATH:+:$PYTHONPATH}"
+
+exec flock "${XDG_RUNTIME_DIR:-/tmp}/trellis.lock" "$trellis_home/venv/bin/python" "$libexec" "$@"
