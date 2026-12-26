@@ -1,80 +1,39 @@
 #!/bin/sh
-# Claude Code, Codex, and Antigravity PreToolUse hook: deny reads to .envrc.
-#
-# Grep skips hidden dotfiles during directory searches unless path or glob
-# targets them, and Claude Code's Read(**/.envrc) deny rule excludes .envrc
-# from recursive searches as well.
 set -eu
 
-out=$(jq -r '
-	def obj: if type == "object" then . else {} end;
-	def str: if type == "string" then . else "" end;
-	def envrc: type == "string" and test("(^|[^A-Za-z0-9_.-])\\.envrc($|[^A-Za-z0-9_.-])");
-	obj | (.cwd | str) as $cwd |
-	if .hookEventName == "PreToolUse" then
-		(.toolCall | obj) as $tc |
-		($tc.args | obj) as $a |
-		if $tc.name == "read_file" then
-			"kind=agy mode=path cwd=\($cwd | @sh) path=\($a.Path | str | @sh)"
-		elif $tc.name == "run_command" and ($a.CommandLine | envrc) then
-			"kind=agy mode=deny"
-		else
-			"kind=agy mode=allow"
-		end
-	elif .hook_event_name == "PreToolUse" then
-		(.tool_input | obj) as $a |
-		if .tool_name == "Read" then
-			"kind=cc mode=path cwd=\($cwd | @sh) path=\($a.file_path | str | @sh)"
-		elif .tool_name == "Grep" then
-			if ($a.glob | envrc) then
-				"kind=cc mode=deny"
-			else
-				"kind=cc mode=path cwd=\($cwd | @sh) path=\($a.path | str | @sh)"
-			end
-		elif .tool_name == "Bash" and ($a.command | envrc) then
-			"kind=cc mode=deny"
-		else
-			"kind=cc mode=allow"
-		end
-	else
-		"kind=other mode=allow"
-	end
-')
-eval "$out"
+path=$(jq -r '
+	def s: if type == "string" then . else "" end;
+	(.toolCall.args // .tool_input // {}) as $a
+	| if ($a.CommandLine // $a.command // $a.glob | s) | test("(^|[^A-Za-z0-9_.-])\\.envrc($|[^A-Za-z0-9_.-])") then ".envrc"
+	  else ($a.Path // $a.file_path // $a.path | s | sub("^~(?=/|$)"; $ENV.HOME // "~")) as $p
+	  | (.cwd | s | sub("^~(?=/|$)"; $ENV.HOME // "~")) as $cwd
+	  | if $p == "" or ($p | startswith("/")) or $cwd == "" then $p else "\($cwd)/\($p)" end
+	  end
+' 2>/dev/null || true)
 
-if [ "$mode" = path ] && [ -n "$path" ]; then
-	case "$path" in
-	.envrc | */.envrc) mode=deny ;;
-	*)
-		case "$path" in
-		"~") path=$HOME ;;
-		"~/"*) path=$HOME/${path#\~/} ;;
-		esac
-		case "$path" in
-		/*) ;;
-		*)
-			case "$cwd" in
-			"~") cwd=$HOME ;;
-			"~/"*) cwd=$HOME/${cwd#\~/} ;;
-			esac
-			[ -n "$cwd" ] && path=$cwd/$path
-			;;
-		esac
-		res=$(realpath -m -- "$path" 2>/dev/null || true)
-		case "$res" in
-		.envrc | */.envrc) mode=deny ;;
-		esac
-		;;
+deny=
+case "$path" in
+"") ;;
+.envrc | */.envrc) deny=1 ;;
+*)
+	case "$(realpath -m -- "$path" 2>/dev/null || true)" in
+	.envrc | */.envrc) deny=1 ;;
 	esac
-fi
+	;;
+esac
 
-if [ "$kind" = agy ]; then
-	if [ "$mode" = deny ]; then
+case "${1-}" in
+agy)
+	if [ "$deny" ]; then
 		printf '{"decision":"deny","reason":"Reading .envrc is denied."}\n'
 	else
 		printf '{"decision":"allow"}\n'
 	fi
-elif [ "$kind" = cc ] && [ "$mode" = deny ]; then
-	printf 'Reading .envrc is denied.\n' >&2
-	exit 2
-fi
+	;;
+*)
+	if [ "$deny" ]; then
+		printf 'Reading .envrc is denied.\n' >&2
+		exit 2
+	fi
+	;;
+esac
