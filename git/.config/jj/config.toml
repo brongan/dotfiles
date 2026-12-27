@@ -47,8 +47,8 @@ nolock = "~lock"
 '''
 show_nolock = '''
 	builtin_log_detailed ++
+	if(self.diff().files(), self.diff().stat() ++ "\n") ++
 	if(self.diff("nolock").files(),
-		if(self.diff("lock").files(), self.diff("lock").stat() ++ "\n") ++
 		self.diff("nolock").git(),
 		self.diff().git(),
 	)
