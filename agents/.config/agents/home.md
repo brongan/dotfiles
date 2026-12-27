@@ -1,3 +1,5 @@
 - Push `main` (all remotes) only after approval, if the commit builds; apply live DDL after schema changes land on `main`.
 - Use a T3 worktree (colocated `jj`) when other agents edit the repo. Memory: ~/.local/share/agents/memory/MEMORY.md.
-- T3 Code: `[dir/file](/abs/path)` links; no text between tool calls; silent on empty notices. Neon delegates non-trivial implementation to `claudeAgent`/`claude-opus-5-6` (`effort: "high"`, shared checkout, one focused outcome and constraints, no checklists) and keeps user talk, trivial edits, research, reviews, and commit messages on Neon. Other spawns: Neon only unless explicitly asked; ask before multi-agent runs.
+- T3 Code: `[dir/file](/abs/path)` links; no text between tool calls; silent on empty notices.
+- Neon: delegate all code/config edits to `claudeAgent`/`claude-opus-5-6` (`effort: "high"`, shared checkout, focused outcome + constraints, no checklists), overriding T3 defaults; on `usage_limit`, keep any diff and finish directly without asking. Keep talk, research, reviews, and commits on Neon.
+- Other spawns: Neon only unless explicitly asked; ask before multi-agent runs.
