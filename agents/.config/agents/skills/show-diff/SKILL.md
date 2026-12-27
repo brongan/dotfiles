@@ -1,6 +1,7 @@
 ---
 name: show-diff
-description: Show diffs or commit changes to the user.
+description: Format commits and diffs for user review.
 ---
 
-Render soft-wrapped inline HTML word-diffs showing each modified line once in place with red `<del>` strikethrough and green `<ins>` highlights on changed spans, minimal file headers, line numbers, tight context, and the commit message for commits. On mixed commits, collapse lockfiles to a diffstat; over 25 non-lockfile changed lines, summarize and give the rev.
+- <=25 non-lockfile changed lines: soft-wrapped inline HTML word-diff (modified lines once in place, red `<del>` strikethrough, green `<ins>` highlights, minimal headers, line numbers, tight context, commit message; collapse lockfiles to a diffstat on mixed commits).
+- >25: bare `jj` change ID on its own plain line (no backticks, hash, or command) and commit message (one plain-English sentence if title-only or uncommitted); no file/line breakdowns, jargon, or extra summaries.
