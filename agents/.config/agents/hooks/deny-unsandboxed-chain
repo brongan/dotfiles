@@ -3,11 +3,20 @@ set -eu
 
 cmd=$(jq -r '.toolCall.args? | select(.BypassSandbox == true) | .CommandLine // empty' 2>/dev/null || true)
 if [ -z "$cmd" ] || printf '%s\n' "$cmd" | shfmt -ln=bash -tojson 2>/dev/null | jq -e '
-	any(..;
-		(type == "array" and length > 1 and (.[0] | type == "object" and (has("Cmd") or has("Redirs"))))
-		or (type == "object" and (.Background == true or (.Type == "BinaryCmd" and (.Op == "&&" or .Op == "||")))))
-	| not
-' >/dev/null; then
+	def is_pipe:
+		if .Type == "CallExpr" then true
+		elif .Type == "BinaryCmd" and (.Op == "|" or .Op == "|&") then
+			(.X.Background != true) and (.Y.Background != true)
+			and (.X.Cmd | is_pipe) and (.Y.Cmd | is_pipe)
+		else false end;
+	(.Stmts // []) as $s |
+	($s | length) == 0 or (
+		($s | length) == 1
+		and ($s[0].Background != true)
+		and (($s[0].Cmd == null) or ($s[0].Cmd | is_pipe))
+		and (any(.. | objects; .Type == "CmdSubst" or .Type == "ProcSubst") | not)
+	)
+' >/dev/null 2>&1; then
 	printf '{"decision":"allow"}\n'
 else
 	printf '{"decision":"deny","reason":"Run one command per call when BypassSandbox is true. Run local steps in the sandbox."}\n'
