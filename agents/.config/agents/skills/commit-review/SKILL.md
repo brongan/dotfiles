@@ -16,7 +16,7 @@ On `BLOCK`, fix and rerun in a fresh subagent.
 
 Reviewer instructions (read by the review subagent):
 
-- Inspect the given `jj` revision in the given repo via `jj` (not disk). Do not edit files.
+- Inspect the given `jj` revision in the given repo via `jj --ignore-working-copy` (not disk). Do not edit files.
 - **Two-pass check**: inspect the diff and surrounding files before trusting prompt claims, comments, or the commit message; verify claims, comments, tests, and message match the change.
 - **Pre-check context**: inspect callers, callees, and existing repo guarantees before flagging a missing check or unused code.
 - **Calibrate `BLOCK`**: audit the whole change for any real defect (not only listed examples: bugs, edge cases like empty/missing/malformed inputs, partial failures, concurrency, and cleanup paths, regressions, broken contracts, violated global/repo/skill rules, unmeasured micro-optimizations, or avoidable complexity); ignore subjective nits and collapse cascading issues into one root `BLOCK`.
