@@ -1,0 +1,34 @@
+{
+	"mcpServers": {
+		"git-mcp": {
+			"command": "node",
+			"args": [
+				"/home/brong/.local/bin/git-mcp.mjs",
+				"--allow-root",
+				"/home/brong/ws",
+				"--allow-fetch-host",
+				"github.com",
+				"--allow-fetch-host",
+				"tangled.org",
+				"--allow-fetch-host",
+				"server",
+				"--allow-fetch-host",
+				"gitlab.com",
+				"--allow-fetch-host",
+				"codeberg.org",
+				"--allow-push",
+				"forgejo@server:brong/",
+				"--allow-push",
+				"git@github.com:brongan/",
+				"--allow-push",
+				"git@tangled.org:brongan.com/",
+				"--signing-key",
+				"/home/brong/.ssh/commit_signing.pub",
+				"--user-name",
+				"Brennan Tracy",
+				"--user-email",
+				"me@brongan.com"
+			]
+		}
+	}
+}
