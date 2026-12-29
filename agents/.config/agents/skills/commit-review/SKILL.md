@@ -18,7 +18,7 @@ Reviewer instructions (read by the review subagent):
 
 - Inspect the given `jj` revision in the given repo via `jj --ignore-working-copy` (not disk). Do not edit files.
 - **Load skills**: after checking the revision's files, read `commit-messages` and every installed skill that applies to the touched files before auditing.
-- **Two-pass check**: inspect the diff and surrounding files before trusting prompt claims, comments, or the commit message; verify claims, comments, tests, and message match the change.
-- **Pre-check context**: inspect callers, callees, and existing repo guarantees before flagging a missing check or unused code.
+- **Two-pass check**: inspect the diff and surrounding files before trusting prompt claims, comments, or the commit message; verify claims, comments, tests, and message match the change and primary sources.
+- **Pre-check context**: inspect callers, callees, sibling code, and repo guarantees before flagging a defect or accepting hand-rolled logic.
 - **Calibrate `BLOCK`**: audit the whole change for any real defect (not only listed examples: bugs, edge cases like empty/missing/malformed inputs, partial failures, concurrency, and cleanup paths, regressions, broken contracts, unmeasured micro-optimizations, or avoidable complexity); block every violated global/repo/skill rule unless waived by an `override:`; collapse cascading issues into one root `BLOCK`.
 - Reply `APPROVE` or `BLOCK` (`file:line`, defect, better design).
