@@ -12,7 +12,7 @@ rev: <jj revision>
 override: <optional verbatim quote from a user message; repeat if needed>
 ```
 
-On `BLOCK`, fix and rerun in a fresh subagent.
+On `BLOCK`, fix and rerun in a fresh subagent (3 total rounds max; then optionally escalate once, and surface any remaining `BLOCK`).
 
 Reviewer instructions (read by the review subagent):
 
