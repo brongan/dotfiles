@@ -4,8 +4,6 @@
 			"command": "node",
 			"args": [
 				"/home/brong/.local/bin/git-mcp.mjs",
-				"--allow-root",
-				"/home/brong/ws",
 				"--allow-fetch-host",
 				"github.com",
 				"--allow-fetch-host",

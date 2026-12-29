@@ -19,11 +19,12 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 /**
  * @typedef {{ key: string, name: string, email: string }} Signing
- * @typedef {{ allowRoot: string, fetchHosts: Set<string>, pushPrefixes: string[], signing: Signing | null }} Policy
+ * @typedef {{ fetchHosts: Set<string>, pushPrefixes: string[], signing: Signing | null }} Policy
  * @typedef {{ name: string, fetchUrls: string[], pushUrls: string[] }} Remote
  * @typedef {{ name: string, url: string }} Target
  * @typedef {{ root: string, gitDir: string }} RepoLocation
@@ -40,6 +41,7 @@ const MAX_TREE_DEPTH = 64;
 const MAX_SIGNED_COMMITS = 50;
 const NETWORK_TIMEOUT_MS = 120_000;
 const LOCAL_TIMEOUT_MS = 60_000;
+const ROOTS_TIMEOUT_MS = 10_000;
 
 const READ_UNTRUSTED = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 const CREATE_EXCLUSIVE = constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | constants.O_NOFOLLOW;
@@ -150,7 +152,6 @@ export function parseCli(argv) {
 		strict: true,
 		allowPositionals: false,
 		options: {
-			"allow-root": repeatable,
 			"allow-fetch-host": repeatable,
 			"allow-push": repeatable,
 			"signing-key": repeatable,
@@ -166,18 +167,25 @@ export function parseCli(argv) {
 		}
 		return value;
 	};
-	const [allowRoot, key, name, email] = ["allow-root", "signing-key", "user-name", "user-email"].map(single);
-	if (allowRoot === undefined) throw new Error("--allow-root is required");
+	const [key, name, email] = ["signing-key", "user-name", "user-email"].map(single);
 	if (key !== undefined && !isAbsolute(key)) throw new Error("--signing-key must be an absolute path");
 	if (key !== undefined && (name === undefined || email === undefined)) {
 		throw new Error("--signing-key requires --user-name and --user-email");
 	}
 	return {
-		allowRoot,
 		fetchHosts: new Set(values["allow-fetch-host"].map(parseAllowedHost)),
 		pushPrefixes: values["allow-push"].map(parsePushPrefix),
 		signing: key === undefined ? null : { key, name, email },
 	};
+}
+
+/** Returns the URIs in a `roots/list` result. */
+export function parseRoots(result) {
+	const roots = result?.roots;
+	if (!Array.isArray(roots) || !roots.every((root) => typeof root?.uri === "string")) {
+		throw new Error("roots/list returned an invalid result");
+	}
+	return roots.map(({ uri }) => uri);
 }
 
 /** Parses `git config --list --null` output. Fails on settings that would redirect or reinterpret the repository. */
@@ -225,9 +233,7 @@ export function isAllowedPushUrl(url, pushPrefixes) {
 	return pushPrefixes.some((prefix) => {
 		if (!url.startsWith(prefix)) return false;
 		const repo = url.slice(prefix.length);
-		return /^[A-Za-z0-9._-]+$/.test(repo) && repo !== "." && repo !== ".."
-			// The dotfiles configure this server, so its callers must not publish changes to them.
-			&& repo.toLowerCase().replace(/^\.+/, "").replace(/\.git$/, "") !== "dotfiles";
+		return /^[A-Za-z0-9._-]+$/.test(repo) && repo !== "." && repo !== "..";
 	});
 }
 
@@ -699,7 +705,7 @@ async function resolveLinkedGitDir(worktree) {
 }
 
 /** @returns {Promise<RepoLocation>} */
-export async function locateRepo(cwd, allowRoot) {
+export async function locateRepo(cwd) {
 	let dir = await realpath(cwd);
 	let dotGit;
 	while ((dotGit = await absentAsNull(lstat(join(dir, ".git")))) === null) {
@@ -709,10 +715,23 @@ export async function locateRepo(cwd, allowRoot) {
 	if (!dotGit.isDirectory() && !dotGit.isFile()) throw new Error(`.git must be a directory or a regular file: ${dir}`);
 	const gitDir = dotGit.isDirectory() ? join(dir, ".git") : await resolveLinkedGitDir(dir);
 	const root = dirname(gitDir);
-	if (dirname(root) !== allowRoot) throw new Error(`repository is not directly in ${allowRoot}: ${root}`);
 	// Git splits the alternate object directories at colons.
 	if (gitDir.includes(":")) throw new Error(`repository path must not contain ":": ${root}`);
 	return { root, gitDir };
+}
+
+/**
+ * Returns the roots of the repositories that contain the MCP roots. An MCP root without a supported repository grants
+ * no access.
+ */
+export async function locateSessionRepos(uris) {
+	const results = await Promise.allSettled(uris.map(async (uri) => (await locateRepo(fileURLToPath(uri))).root));
+	const repos = results.filter(({ status }) => status === "fulfilled").map(({ value }) => value);
+	if (repos.length === 0) {
+		const reasons = results.map(({ reason }) => reason.message);
+		throw new Error(["no MCP root is in a supported Git repository", ...reasons].join("; "));
+	}
+	return new Set(repos);
 }
 
 async function assertPlainTree(root, isForbidden) {
@@ -956,10 +975,17 @@ const TOOLS = [
 	},
 ];
 
-async function callTool(policy, { parse, execute }, rawArguments) {
+async function listSessionRepos({ client, supportsRoots }) {
+	if (!supportsRoots) throw new Error("the MCP client does not support roots, so no repository is allowed");
+	return await locateSessionRepos(parseRoots(await client.request("roots/list", ROOTS_TIMEOUT_MS)));
+}
+
+async function callTool(policy, session, { parse, execute }, rawArguments) {
 	try {
 		const { cwd, ...args } = parse(rawArguments);
-		const repo = await locateRepo(cwd, policy.allowRoot);
+		const sessionRepos = await listSessionRepos(session);
+		const repo = await locateRepo(cwd);
+		if (!sessionRepos.has(repo.root)) throw new Error(`repository is not in the MCP roots: ${repo.root}`);
 		const { text, isError } = await withRepoLock(repo.root, async () => {
 			const hasJj = await assertSafeRepo(repo);
 			return await execute(policy, { ...repo, hasJj }, await readRemotes(repo.gitDir), args);
@@ -981,9 +1007,45 @@ class RpcError extends Error {
 	}
 }
 
-async function handleRequest(policy, method, params) {
+/** Sends requests to the MCP client and matches the responses to them. */
+export function createClient(send) {
+	const waiting = new Map();
+	let nextId = 0;
+	return {
+		async request(method, timeoutMs) {
+			if (stopping) throw new Error("server is shutting down");
+			const id = ++nextId;
+			const { promise, resolve, reject } = Promise.withResolvers();
+			const fail = (reason) => reject(new Error(`${method} ${reason}`));
+			const timer = setTimeout(() => {
+				fail(`timed out after ${timeoutMs / 1000} seconds`);
+				send({ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: id, reason: "timeout" } });
+			}, timeoutMs);
+			waiting.set(id, { resolve, fail });
+			try {
+				send({ jsonrpc: "2.0", id, method });
+				return await promise;
+			} finally {
+				clearTimeout(timer);
+				waiting.delete(id);
+			}
+		},
+		/** Ignores a response without a waiting request, because it can arrive after the timeout. */
+		receive({ id, result, error }) {
+			if (error === undefined) waiting.get(id)?.resolve(result);
+			else waiting.get(id)?.fail(`failed: ${JSON.stringify(error)}`);
+		},
+		close() {
+			for (const { fail } of waiting.values()) fail("was interrupted by the server shutdown");
+		},
+	};
+}
+
+async function handleRequest(policy, session, method, params) {
 	switch (method) {
-		case "initialize":
+		case "initialize": {
+			const roots = params?.capabilities?.roots;
+			session.supportsRoots = typeof roots === "object" && roots !== null;
 			return {
 				protocolVersion: PROTOCOL_VERSIONS.includes(params?.protocolVersion)
 					? params.protocolVersion
@@ -991,6 +1053,7 @@ async function handleRequest(policy, method, params) {
 				capabilities: { tools: {} },
 				serverInfo: { name: "git-mcp", version: "1.0.0" },
 			};
+		}
 		case "ping":
 			return {};
 		case "tools/list":
@@ -1006,7 +1069,7 @@ async function handleRequest(policy, method, params) {
 		case "tools/call": {
 			const tool = TOOLS.find(({ name }) => name === params?.name);
 			if (tool === undefined) throw new RpcError(-32602, `unknown tool: ${params?.name}`);
-			return await callTool(policy, tool, params.arguments);
+			return await callTool(policy, session, tool, params.arguments);
 		}
 		default:
 			throw new RpcError(-32601, `unknown method: ${method}`);
@@ -1020,20 +1083,26 @@ function parseMessage(line) {
 	} catch {
 		throw new RpcError(-32700, "invalid JSON");
 	}
-	const isId = message?.id === undefined || typeof message.id === "string" || typeof message.id === "number";
-	if (message?.jsonrpc !== "2.0" || typeof message.method !== "string" || !isId) {
-		throw new RpcError(-32600, "invalid request");
-	}
+	if (message?.jsonrpc !== "2.0") throw new RpcError(-32600, "invalid request");
+	const isResponse = message.method === undefined
+		&& Object.hasOwn(message, "result") !== Object.hasOwn(message, "error");
+	if (isResponse) return message;
+	const isId = message.id === undefined || typeof message.id === "string" || typeof message.id === "number";
+	if (typeof message.method !== "string" || !isId) throw new RpcError(-32600, "invalid request");
 	return message;
 }
 
-async function respond(policy, line) {
+async function respond(policy, session, line) {
 	let id = null;
 	try {
 		const message = parseMessage(line);
+		if (message.method === undefined) {
+			session.client.receive(message);
+			return null;
+		}
 		if (message.id === undefined) return null;
 		id = message.id;
-		return { jsonrpc: "2.0", id, result: await handleRequest(policy, message.method, message.params) };
+		return { jsonrpc: "2.0", id, result: await handleRequest(policy, session, message.method, message.params) };
 	} catch (error) {
 		return {
 			jsonrpc: "2.0",
@@ -1044,17 +1113,20 @@ async function respond(policy, line) {
 }
 
 function serve(policy) {
+	const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+	const session = { client: createClient(send), supportsRoots: false };
 	const pending = new Set();
 	const shutDown = async () => {
 		if (stopping) return;
 		stopping = true;
 		for (const child of unreapedChildren) killGroup(child);
+		session.client.close();
 		await Promise.all(pending);
 		process.exit();
 	};
 	const handleLine = async (line) => {
-		const response = await respond(policy, line);
-		if (response !== null) process.stdout.write(`${JSON.stringify(response)}\n`);
+		const response = await respond(policy, session, line);
+		if (response !== null) send(response);
 	};
 
 	let buffered = "";
@@ -1075,15 +1147,13 @@ function serve(policy) {
 /** @returns {Promise<Policy>} */
 async function loadPolicy(argv) {
 	const policy = parseCli(argv);
-	const allowRoot = await realpath(policy.allowRoot);
-	await assertDirectory(allowRoot);
 	let { signing } = policy;
 	if (signing !== null) {
 		const key = await realpath(signing.key);
 		await (await openRegularFile(key)).close();
 		signing = { ...signing, key };
 	}
-	return { ...policy, allowRoot, signing };
+	return { ...policy, signing };
 }
 
 if (import.meta.main) {

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { describe, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import * as gitMcp from "../antigravity/.local/bin/git-mcp.mjs";
 
 const SERVER = resolve(import.meta.dirname, "../antigravity/.local/bin/git-mcp.mjs");
@@ -55,8 +56,8 @@ function sandbox(t) {
 	return root;
 }
 
-function initRepo(root) {
-	const repo = join(root, "ws/repo");
+function initRepo(root, name = "repo") {
+	const repo = join(root, "ws", name);
 	git(root, "init", "--quiet", "--initial-branch=main", repo);
 	return repo;
 }
@@ -88,8 +89,24 @@ function signingFlags(root) {
 
 const isSigned = (repo, revision) => /^gpgsig /m.test(git(repo, "cat-file", "commit", revision));
 
-/** Starts the server in a mount namespace where /usr/bin/ssh runs Git against `remotes/` and logs its arguments. */
-function startServer(t, root, { flags = [], env = {}, sshPrelude = "" } = {}) {
+const ROOTS_CLIENT = { roots: {} };
+const listRoots = (...paths) => () => ({ result: { roots: paths.map((path) => ({ uri: pathToFileURL(path).href })) } });
+
+/**
+ * Starts the server in a mount namespace where /usr/bin/ssh runs Git against `remotes/` and logs its arguments.
+ * `answerRoots` returns the result or error of each `roots/list` request, or null to leave it unanswered.
+ */
+function startServer(
+	t,
+	root,
+	{
+		flags = [],
+		env = {},
+		sshPrelude = "",
+		capabilities = ROOTS_CLIENT,
+		answerRoots = listRoots(join(root, "ws/repo")),
+	} = {},
+) {
 	const ssh = join(root, "ssh");
 	writeFileSync(
 		ssh,
@@ -105,8 +122,6 @@ cd '${root}/remotes' && eval "git \${command#git-}"
 	const server = [
 		process.execPath,
 		SERVER,
-		"--allow-root",
-		join(root, "ws"),
 		"--allow-fetch-host",
 		"host",
 		"--allow-push",
@@ -130,6 +145,11 @@ cd '${root}/remotes' && eval "git \${command#git-}"
 	child.on("exit", (code, signal) => failWaiting(new Error(`server exited (${signal ?? `exit ${code}`})`)));
 	createInterface({ input: child.stdout }).on("line", (line) => {
 		const response = JSON.parse(line);
+		if (response.method === "roots/list") {
+			const answer = answerRoots();
+			if (answer !== null) child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: response.id, ...answer })}\n`);
+			return;
+		}
 		const pending = waiting.get(response.id);
 		waiting.delete(response.id);
 		pending?.resolve(response);
@@ -141,6 +161,7 @@ cd '${root}/remotes' && eval "git \${command#git-}"
 		child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: nextId, method, params })}\n`);
 		return promise;
 	};
+	request("initialize", { protocolVersion: "2025-11-25", capabilities }).catch(() => {});
 	const call = async (name, args) => {
 		const { result } = await request("tools/call", { name, arguments: args });
 		return { text: result.content[0].text, isError: result.isError };
@@ -150,8 +171,7 @@ cd '${root}/remotes' && eval "git \${command#git-}"
 
 /** Sends raw stdin to a server and returns its first `count` response lines. */
 async function exchange(t, input, count) {
-	const root = sandbox(t);
-	const child = spawn(process.execPath, [SERVER, "--allow-root", root], { stdio: ["pipe", "pipe", "inherit"] });
+	const child = spawn(process.execPath, [SERVER], { stdio: ["pipe", "pipe", "inherit"] });
 	t.after(() => child.kill("SIGKILL"));
 	child.stdin.write(input);
 	let output = "";
@@ -293,10 +313,21 @@ describe("validation", () => {
 		});
 	}
 
+	test("parseRoots returns the URIs", () => {
+		assert.deepEqual(gitMcp.parseRoots({ roots: [{ uri: "file:///a", name: "a" }, { uri: "file:///b" }] }), [
+			"file:///a",
+			"file:///b",
+		]);
+	});
+
+	for (const result of [null, {}, { roots: {} }, { roots: [null] }, { roots: [{ uri: 1 }] }]) {
+		test(`parseRoots rejects ${JSON.stringify(result)}`, () => {
+			assert.throws(() => gitMcp.parseRoots(result), /roots\/list returned an invalid result/);
+		});
+	}
+
 	test("parseCli returns the policy", () => {
 		const argv = [
-			"--allow-root",
-			"/ws",
 			"--allow-fetch-host",
 			"A.com",
 			"--allow-fetch-host",
@@ -306,7 +337,6 @@ describe("validation", () => {
 		]
 			.concat(["--signing-key", "/k.pub", "--user-name", "Me", "--user-email", "me@example.com"]);
 		assert.deepEqual(gitMcp.parseCli(argv), {
-			allowRoot: "/ws",
 			fetchHosts: new Set(["a.com", "b:2222"]),
 			pushPrefixes: ["git@a.com:me/"],
 			signing: { key: "/k.pub", name: "Me", email: "me@example.com" },
@@ -315,18 +345,17 @@ describe("validation", () => {
 
 	for (
 		const [argv, error] of [
-			[[], /--allow-root is required/],
-			[["--allow-root"], /argument missing/],
-			[["--allow-root", ""], /must be non-empty/],
-			[["--allow-root", "/a", "--allow-root", "/b"], /--allow-root must be given only once/],
-			[["--allow-root", "/a", "--verbose"], /Unknown option/],
-			[["--allow-root", "/a", "extra"], /Unexpected argument/],
+			[["--user-name"], /argument missing/],
+			[["--user-name", ""], /must be non-empty/],
+			[["--user-name", "a", "--user-name", "b"], /--user-name must be given only once/],
+			[["--allow-root", "/a"], /Unknown option/],
+			[["extra"], /Unexpected argument/],
 			[
-				["--allow-root", "/a", "--signing-key", "k", "--user-name", "a", "--user-email", "b"],
+				["--signing-key", "k", "--user-name", "a", "--user-email", "b"],
 				/must be an absolute path/,
 			],
-			[["--allow-root", "/a", "--signing-key", "/k", "--user-name", "a"], /requires --user-name and --user-email/],
-			[["--allow-root", "/a", "--user-name", "a\nb"], /must not contain control characters/],
+			[["--signing-key", "/k", "--user-name", "a"], /requires --user-name and --user-email/],
+			[["--user-name", "a\nb"], /must not contain control characters/],
 		]
 	) {
 		test(`parseCli rejects ${JSON.stringify(argv)}`, () => {
@@ -372,7 +401,7 @@ describe("remotes", () => {
 	test("isAllowedPushUrl requires an allowed prefix and one repository segment", () => {
 		const urls = [
 			"git@h:me/repo.git",
-			"git@h:me/.dotfiles-x",
+			"git@h:me/.dotfiles",
 			"git@h:you/repo",
 			"git@h:me/a/b",
 			"git@h:me/",
@@ -382,13 +411,8 @@ describe("remotes", () => {
 			.concat(["git@h:me/a%2fb", "git@H:me/repo"]);
 		assert.deepEqual(urls.filter((url) => gitMcp.isAllowedPushUrl(url, ["git@h:me/"])), [
 			"git@h:me/repo.git",
-			"git@h:me/.dotfiles-x",
+			"git@h:me/.dotfiles",
 		]);
-	});
-
-	test("isAllowedPushUrl rejects every spelling of the dotfiles repository", () => {
-		const urls = ["git@h:me/dotfiles", "git@h:me/.dotfiles", "git@h:me/.Dotfiles.git", "git@h:me/..dotfiles.git"];
-		assert.deepEqual(urls.filter((url) => gitMcp.isAllowedPushUrl(url, ["git@h:me/"])), []);
 	});
 
 	test("selectFetchTargets selects all allowed remotes that have one URL", () => {
@@ -455,7 +479,10 @@ describe("remotes", () => {
 			{ name: "a", fetchUrls: [], pushUrls: ["git@h:me/a"] },
 			{ name: "b", fetchUrls: [], pushUrls: ["git@h:me/b"] },
 		];
-		assert.throws(() => gitMcp.selectPushTargets(remotes, { allRemotes: false }, ["git@h:me/"]), /one of: a, b/);
+		assert.throws(
+			() => gitMcp.selectPushTargets(remotes, { allRemotes: false }, ["git@h:me/"]),
+			/one of: a, b/,
+		);
 	});
 
 	test("selectPushTargets selects every allowed remote for allRemotes", () => {
@@ -584,7 +611,7 @@ describe("repository safety", { concurrency: 8 }, () => {
 		const root = sandbox(t);
 		const repo = initRepo(root);
 		mkdirSync(join(repo, "a/b"), { recursive: true });
-		assert.deepEqual(await gitMcp.locateRepo(join(repo, "a/b"), join(root, "ws")), {
+		assert.deepEqual(await gitMcp.locateRepo(join(repo, "a/b")), {
 			root: repo,
 			gitDir: join(repo, ".git"),
 		});
@@ -596,27 +623,15 @@ describe("repository safety", { concurrency: 8 }, () => {
 			const repo = initRepo(root);
 			commit(repo, "one");
 			git(repo, "worktree", "add", "--quiet", option, join(root, "linked"));
-			assert.deepEqual(await gitMcp.locateRepo(join(root, "linked"), join(root, "ws")), {
+			assert.deepEqual(await gitMcp.locateRepo(join(root, "linked")), {
 				root: repo,
 				gitDir: join(repo, ".git"),
 			});
 		});
 	}
 
-	test("locateRepo rejects a repository outside the allowed root", async (t) => {
-		const root = sandbox(t);
-		const repo = initRepo(root);
-		await assert.rejects(gitMcp.locateRepo(repo, join(root, "remotes")), /repository is not directly in/);
-	});
-
-	test("locateRepo rejects a repository nested below the allowed root", async (t) => {
-		const root = sandbox(t);
-		const repo = initRepo(root);
-		await assert.rejects(gitMcp.locateRepo(repo, root), /repository is not directly in/);
-	});
-
 	test("locateRepo rejects a path without a repository", async () => {
-		await assert.rejects(gitMcp.locateRepo("/", "/"), /not in a Git repository/);
+		await assert.rejects(gitMcp.locateRepo("/"), /not in a Git repository/);
 	});
 
 	test("locateRepo rejects a symlinked .git", async (t) => {
@@ -625,7 +640,7 @@ describe("repository safety", { concurrency: 8 }, () => {
 		mkdirSync(join(root, "ws/fake"));
 		symlinkSync(join(repo, ".git"), join(root, "ws/fake/.git"));
 		await assert.rejects(
-			gitMcp.locateRepo(join(root, "ws/fake"), join(root, "ws")),
+			gitMcp.locateRepo(join(root, "ws/fake")),
 			/must be a directory or a regular file/,
 		);
 	});
@@ -633,7 +648,7 @@ describe("repository safety", { concurrency: 8 }, () => {
 	test("locateRepo rejects a repository path with a colon", async (t) => {
 		const root = sandbox(t);
 		mkdirSync(join(root, "ws/a:b/.git"), { recursive: true });
-		await assert.rejects(gitMcp.locateRepo(join(root, "ws/a:b"), join(root, "ws")), /must not contain ":"/);
+		await assert.rejects(gitMcp.locateRepo(join(root, "ws/a:b")), /must not contain ":"/);
 	});
 
 	test("locateRepo rejects a pointer that the repository does not point back to", async (t) => {
@@ -643,7 +658,7 @@ describe("repository safety", { concurrency: 8 }, () => {
 		git(repo, "worktree", "add", "--quiet", join(root, "linked"));
 		mkdirSync(join(root, "forged"));
 		writeFileSync(join(root, "forged/.git"), readFileSync(join(root, "linked/.git")));
-		await assert.rejects(gitMcp.locateRepo(join(root, "forged"), join(root, "ws")), /do not point to each other/);
+		await assert.rejects(gitMcp.locateRepo(join(root, "forged")), /do not point to each other/);
 	});
 
 	test("locateRepo rejects a worktree directory that is not in .git/worktrees", async (t) => {
@@ -654,7 +669,7 @@ describe("repository safety", { concurrency: 8 }, () => {
 		writeFileSync(join(root, "gitdir/commondir"), `${repo}/.git\n`);
 		writeFileSync(join(root, "gitdir/gitdir"), `${root}/linked/.git\n`);
 		writeFileSync(join(root, "linked/.git"), `gitdir: ${root}/gitdir\n`);
-		await assert.rejects(gitMcp.locateRepo(join(root, "linked"), join(root, "ws")), /not a linked worktree/);
+		await assert.rejects(gitMcp.locateRepo(join(root, "linked")), /not a linked worktree/);
 	});
 
 	test("locateRepo rejects a submodule", async (t) => {
@@ -663,7 +678,41 @@ describe("repository safety", { concurrency: 8 }, () => {
 		mkdirSync(join(repo, ".git/modules/sub"), { recursive: true });
 		mkdirSync(join(repo, "sub"));
 		writeFileSync(join(repo, "sub/.git"), "gitdir: ../.git/modules/sub\n");
-		await assert.rejects(gitMcp.locateRepo(join(repo, "sub"), join(root, "ws")), /ENOENT.*commondir/);
+		await assert.rejects(gitMcp.locateRepo(join(repo, "sub")), /ENOENT.*commondir/);
+	});
+
+	test("locateSessionRepos finds the repositories that contain a subdirectory, a .git directory, or a worktree", async (t) => {
+		const root = sandbox(t);
+		const [a, b, c] = ["a b", "b", "c"].map((name) => initRepo(root, name));
+		mkdirSync(join(a, "sub"));
+		commit(c, "one");
+		git(c, "worktree", "add", "--quiet", join(root, "linked"));
+		const uris = [join(a, "sub"), join(b, ".git"), join(root, "linked")].map((path) => pathToFileURL(path).href);
+		assert.deepEqual(await gitMcp.locateSessionRepos(uris), new Set([a, b, c]));
+	});
+
+	test("locateSessionRepos ignores roots without a repository", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const uris = ["https://example.com/a", "not a URI", `file://${root}/missing`, "file:///", `file://${repo}`];
+		assert.deepEqual(await gitMcp.locateSessionRepos(uris), new Set([repo]));
+	});
+
+	test("locateSessionRepos does not search below a root", async (t) => {
+		const root = sandbox(t);
+		const outer = initRepo(root);
+		initRepo(root, "repo/nested");
+		assert.deepEqual(await gitMcp.locateSessionRepos([`file://${outer}`]), new Set([outer]));
+	});
+
+	test("locateSessionRepos explains why no root is in a repository", async () => {
+		await assert.rejects(gitMcp.locateSessionRepos(["file:///"]), {
+			message: "no MCP root is in a supported Git repository; not in a Git repository: /",
+		});
+	});
+
+	test("locateSessionRepos rejects an empty list", async () => {
+		await assert.rejects(gitMcp.locateSessionRepos([]), /no MCP root is in a supported Git repository/);
 	});
 
 	test("assertSafeRepo returns false for a plain Git repository", async (t) => {
@@ -1283,6 +1332,128 @@ describe("push with jj", { concurrency: 8 }, () => {
 	});
 });
 
+describe("session roots", { concurrency: 8 }, () => {
+	test("rejects fetch and push in a repository outside the MCP roots", async (t) => {
+		const root = sandbox(t);
+		initRepo(root);
+		const other = initRepo(root, "other");
+		addRemote(root, other, "origin");
+		commit(other, "one");
+		const server = startServer(t, root, { answerRoots: listRoots(join(root, "ws/repo")) });
+
+		const denied = { text: `repository is not in the MCP roots: ${other}`, isError: true };
+		assert.deepEqual(await server.call("fetch", { cwd: other }), denied);
+		assert.deepEqual(await server.call("push", { cwd: other, branch: "main" }), denied);
+		assert.equal(existsSync(join(root, "ssh.log")), false);
+	});
+
+	test("rejects a repository nested in the repository of an MCP root", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const nested = initRepo(root, "repo/nested");
+		const result = await startServer(t, root, { answerRoots: listRoots(repo) }).call("fetch", { cwd: nested });
+		assert.deepEqual(result, { text: `repository is not in the MCP roots: ${nested}`, isError: true });
+	});
+
+	test("requests the MCP roots again for each call", async (t) => {
+		const root = sandbox(t);
+		const [a, b] = ["a", "b"].map((name) => initRepo(root, name));
+		addRemote(root, a, "origin");
+		const answers = [listRoots(a), listRoots(b)];
+		const server = startServer(t, root, { answerRoots: () => answers.shift()() });
+
+		assert.deepEqual(await server.call("fetch", { cwd: a }), { text: "origin: up to date", isError: false });
+		assert.deepEqual(await server.call("fetch", { cwd: a }), {
+			text: `repository is not in the MCP roots: ${a}`,
+			isError: true,
+		});
+	});
+
+	test("rejects calls from a client without the roots capability", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		assert.deepEqual(await startServer(t, root, { capabilities: {} }).call("fetch", { cwd: repo }), {
+			text: "the MCP client does not support roots, so no repository is allowed",
+			isError: true,
+		});
+	});
+
+	test("rejects a call when the client cannot list its roots", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const answerRoots = () => ({ error: { code: -32603, message: "broken" } });
+		assert.deepEqual(await startServer(t, root, { answerRoots }).call("fetch", { cwd: repo }), {
+			text: "roots/list failed: {\"code\":-32603,\"message\":\"broken\"}",
+			isError: true,
+		});
+	});
+
+	test("shutdown rejects a call that waits for the MCP roots", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const requested = Promise.withResolvers();
+		const answerRoots = () => {
+			requested.resolve();
+			return null;
+		};
+		const server = startServer(t, root, { answerRoots });
+		const response = server.call("fetch", { cwd: repo });
+		await requested.promise;
+
+		const exit = once(server.child, "exit");
+		server.child.stdin.end();
+
+		assert.deepEqual(await response, { text: "roots/list was interrupted by the server shutdown", isError: true });
+		assert.deepEqual(await exit, [0, null]);
+	});
+
+	test("a client request fails after the timeout and ignores the late response", async () => {
+		const sent = [];
+		const client = gitMcp.createClient((message) => sent.push(message));
+		await assert.rejects(client.request("roots/list", 10), /roots\/list timed out after 0.01 seconds/);
+		client.receive({ jsonrpc: "2.0", id: 1, result: {} });
+		assert.deepEqual(sent, [
+			{ jsonrpc: "2.0", id: 1, method: "roots/list" },
+			{ jsonrpc: "2.0", method: "notifications/cancelled", params: { requestId: 1, reason: "timeout" } },
+		]);
+	});
+
+	test("a client matches responses to requests by ID", async () => {
+		const client = gitMcp.createClient(() => {});
+		const results = Promise.all([client.request("roots/list", 60_000), client.request("roots/list", 60_000)]);
+		client.receive({ jsonrpc: "2.0", id: 2, result: "second" });
+		client.receive({ jsonrpc: "2.0", id: 1, result: "first" });
+		assert.deepEqual(await results, ["first", "second"]);
+	});
+
+	test("pushes the dotfiles repository in its own session", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root, ".dotfiles");
+		const bare = addRemote(root, repo, "dotfiles");
+		const head = commit(repo, "one");
+		const server = startServer(t, root, { answerRoots: listRoots(repo) });
+		assert.deepEqual(await server.call("push", { cwd: repo, branch: "main" }), {
+			text: `dotfiles: pushed ${head} to refs/heads/main`,
+			isError: false,
+		});
+		assert.equal(git(bare, "rev-parse", "main"), head);
+	});
+
+	test("does not push the dotfiles repository from the session of another repository", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const dotfiles = initRepo(root, ".dotfiles");
+		addRemote(root, dotfiles, "dotfiles");
+		commit(dotfiles, "one");
+		const server = startServer(t, root, { answerRoots: listRoots(repo) });
+		assert.deepEqual(await server.call("push", { cwd: dotfiles, branch: "main" }), {
+			text: `repository is not in the MCP roots: ${dotfiles}`,
+			isError: true,
+		});
+		assert.equal(existsSync(join(root, "ssh.log")), false);
+	});
+});
+
 describe("MCP", { concurrency: 8 }, () => {
 	test("completes the handshake and does not answer notifications", async (t) => {
 		const input = `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
@@ -1342,6 +1513,14 @@ describe("MCP", { concurrency: 8 }, () => {
 		]);
 	});
 
+	test("does not answer responses to unknown requests", async (t) => {
+		const input = `{"jsonrpc":"2.0","id":9,"result":{}}
+{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"x"}}
+{"jsonrpc":"2.0","id":1,"method":"ping"}
+`;
+		assert.deepEqual(await exchange(t, input, 1), [{ jsonrpc: "2.0", id: 1, result: {} }]);
+	});
+
 	test("reports invalid tool arguments as a tool error", async (t) => {
 		const input =
 			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"fetch\",\"arguments\":{\"cwd\":\"/\",\"x\":1}}}\n";
@@ -1359,7 +1538,7 @@ describe("MCP", { concurrency: 8 }, () => {
 	test("starts through a symlink and exits when stdin closes", async (t) => {
 		const root = sandbox(t);
 		symlinkSync(SERVER, join(root, "git-mcp.mjs"));
-		const child = spawn(process.execPath, [join(root, "git-mcp.mjs"), "--allow-root", root]);
+		const child = spawn(process.execPath, [join(root, "git-mcp.mjs")]);
 		child.stdin.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n");
 		const [response] = await once(child.stdout, "data");
 		child.stdin.end();
@@ -1391,8 +1570,6 @@ describe("MCP", { concurrency: 8 }, () => {
 		symlinkSync(join(root, "key.pub"), join(root, "link.pub"));
 		const child = spawn(process.execPath, [
 			SERVER,
-			"--allow-root",
-			root,
 			"--signing-key",
 			join(root, "link.pub"),
 			"--user-name",
@@ -1409,15 +1586,11 @@ describe("MCP", { concurrency: 8 }, () => {
 
 	for (
 		const [name, args, error] of [
-			["a missing root", (root) => ["--allow-root", join(root, "missing")], /ENOENT/],
-			["a root that is a file", (root) => ["--allow-root", join(root, "key.pub")], /not a directory/],
 			[
 				"a dangling signing key symlink",
 				(
 					root,
 				) => [
-					"--allow-root",
-					root,
 					"--signing-key",
 					join(root, "dangling.pub"),
 					"--user-name",
@@ -1429,7 +1602,7 @@ describe("MCP", { concurrency: 8 }, () => {
 			],
 			[
 				"a signing key that is a directory",
-				(root) => ["--allow-root", root, "--signing-key", root, "--user-name", "a", "--user-email", "b"],
+				(root) => ["--signing-key", root, "--user-name", "a", "--user-email", "b"],
 				/not a regular file/,
 			],
 		]
