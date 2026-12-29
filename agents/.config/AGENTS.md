@@ -1,6 +1,6 @@
 Non-Google hosts: read ~/.config/agents/home.md.
 
-- Use `jj`, not `git`. Fix lines in their commit (reviewed PRs: append per round).
+- Use `jj`, not `git`. Fix lines in their commit (reviewed PRs: append per round). Parallel tool calls race on `jj` state; serialize `jj` (except read-only `--ignore-working-copy`).
 - Reuse PRs/CLs (one active thread each). Close/drop/skip anything only if asked, never offer.
 - Approve clones; put in `~/ws/`.
 - Approve exact text before comments or messages to humans (not bot commands).
