@@ -765,6 +765,31 @@ describe("repository safety", { concurrency: 8 }, () => {
 		await assert.rejects(gitMcp.assertSafeRepo({ root: repo, gitDir: join(repo, ".git") }), /directory is too deep/);
 	});
 
+	test("assertSafeRepo skips loose-object fanout buckets", async (t) => {
+		const repo = initRepo(sandbox(t));
+		mkdirSync(join(repo, ".git/objects/ab"), { recursive: true });
+		symlinkSync("/etc/passwd", join(repo, ".git/objects/ab/0123456789abcdef0123456789abcdef012345"));
+		assert.equal(await gitMcp.assertSafeRepo({ root: repo, gitDir: join(repo, ".git") }), false);
+	});
+
+	test("assertSafeRepo rejects a symlinked loose-object fanout bucket", async (t) => {
+		const repo = initRepo(sandbox(t));
+		symlinkSync("/etc", join(repo, ".git/objects/ab"));
+		await assert.rejects(
+			gitMcp.assertSafeRepo({ root: repo, gitDir: join(repo, ".git") }),
+			/not a regular file or directory/,
+		);
+	});
+
+	test("assertSafeRepo rejects a symlink in .git/objects/pack", async (t) => {
+		const repo = initRepo(sandbox(t));
+		symlinkSync("/etc/passwd", join(repo, ".git/objects/pack/bad.idx"));
+		await assert.rejects(
+			gitMcp.assertSafeRepo({ root: repo, gitDir: join(repo, ".git") }),
+			/not a regular file or directory/,
+		);
+	});
+
 	for (
 		const path of ["commondir", "gitdir", "objects/info/alternates", "config.worktree", "worktrees/a/config.worktree"]
 	) {

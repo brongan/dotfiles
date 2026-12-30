@@ -791,7 +791,7 @@ export async function locateSessionRepos(uris) {
 	return new Set(repos);
 }
 
-async function assertPlainTree(root, isForbidden) {
+async function assertPlainTree(root, isForbidden, shouldDescend = () => true) {
 	await assertDirectory(root);
 	const pending = [{ dir: root, depth: 0 }];
 	while (pending.length > 0) {
@@ -804,8 +804,11 @@ async function assertPlainTree(root, isForbidden) {
 			if (isForbidden(path)) throw new Error(`unsupported repository file: ${path}`);
 			const kind = entry.isFile() || entry.isDirectory() ? entry : await absentAsNull(lstat(path));
 			if (kind === null) continue;
-			if (kind.isDirectory()) pending.push({ dir: path, depth: depth + 1 });
-			else if (!kind.isFile()) throw new Error(`not a regular file or directory: ${path}`);
+			if (kind.isDirectory()) {
+				if (shouldDescend(path)) pending.push({ dir: path, depth: depth + 1 });
+			} else if (!kind.isFile()) {
+				throw new Error(`not a regular file or directory: ${path}`);
+			}
 		}
 	}
 }
@@ -813,7 +816,13 @@ async function assertPlainTree(root, isForbidden) {
 /** Rejects repository files that can redirect Git or jj, and returns whether the repository has a colocated jj repo. */
 export async function assertSafeRepo({ root, gitDir }) {
 	const redirects = new Set(["commondir", "gitdir", "objects/info/alternates"].map((path) => join(gitDir, path)));
-	await assertPlainTree(gitDir, (path) => redirects.has(path) || basename(path) === "config.worktree");
+	const objectsDir = join(gitDir, "objects");
+	// Skip loose-object fanout buckets (objects/00..ff): colocated jj repos accumulate millions
+	// of loose objects. Git and jj never load config, hooks, or alternates from them, only parse
+	// zlib-framed object streams on read, and write new loose objects via temp files without
+	// following a symlink at the destination path.
+	const shouldDescend = (path) => !(dirname(path) === objectsDir && /^[0-9a-f]{2}$/.test(basename(path)));
+	await assertPlainTree(gitDir, (path) => redirects.has(path) || basename(path) === "config.worktree", shouldDescend);
 
 	const jjDir = join(root, ".jj");
 	if (await absentAsNull(lstat(jjDir)) === null) return false;
