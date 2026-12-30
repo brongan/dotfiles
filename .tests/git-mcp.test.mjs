@@ -81,10 +81,23 @@ function jj(root, repo, ...args) {
 	});
 }
 
-/** Creates a key pair and returns the server flags that sign with it. */
-function signingFlags(root) {
+/** Creates a key pair and an XDG jj config, returning server env that loads it. */
+function signingEnv(root, { keyPath = join(root, "key.pub"), configText } = {}) {
 	execFileSync("/usr/bin/ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(root, "key")]);
-	return ["--signing-key", join(root, "key.pub"), "--user-name", "Me", "--user-email", "me@example.com"];
+	const xdg = join(root, "server-xdg");
+	mkdirSync(join(xdg, "jj"), { recursive: true });
+	writeFileSync(
+		join(xdg, "jj", "config.toml"),
+		configText ?? `[user]
+name = "Me"
+email = "me@example.com"
+
+[signing]
+backend = "ssh"
+key = ${JSON.stringify(keyPath)}
+`,
+	);
+	return { XDG_CONFIG_HOME: xdg };
 }
 
 const isSigned = (repo, revision) => /^gpgsig /m.test(git(repo, "cat-file", "commit", revision));
@@ -171,7 +184,10 @@ cd '${root}/remotes' && eval "git \${command#git-}"
 
 /** Sends raw stdin to a server and returns its first `count` response lines. */
 async function exchange(t, input, count) {
-	const child = spawn(process.execPath, [SERVER], { stdio: ["pipe", "pipe", "inherit"] });
+	const child = spawn(process.execPath, [SERVER], {
+		env: { PATH: process.env.PATH, HOME: "/nonexistent" },
+		stdio: ["pipe", "pipe", "inherit"],
+	});
 	t.after(() => child.kill("SIGKILL"));
 	child.stdin.write(input);
 	let output = "";
@@ -329,33 +345,31 @@ describe("validation", () => {
 	test("parseCli returns the policy", () => {
 		const argv = [
 			"--allow-fetch-host",
-			"A.com",
+			"A.com,b:2222",
 			"--allow-fetch-host",
-			"b:2222",
+			"c.org",
 			"--allow-push",
-			"git@a.com:me/",
-		]
-			.concat(["--signing-key", "/k.pub", "--user-name", "Me", "--user-email", "me@example.com"]);
+			"git@a.com:me/,git@b.com:me/",
+		];
 		assert.deepEqual(gitMcp.parseCli(argv), {
-			fetchHosts: new Set(["a.com", "b:2222"]),
-			pushPrefixes: ["git@a.com:me/"],
-			signing: { key: "/k.pub", name: "Me", email: "me@example.com" },
+			fetchHosts: new Set(["a.com", "b:2222", "c.org"]),
+			pushPrefixes: ["git@a.com:me/", "git@b.com:me/"],
 		});
 	});
 
 	for (
 		const [argv, error] of [
-			[["--user-name"], /argument missing/],
-			[["--user-name", ""], /must be non-empty/],
-			[["--user-name", "a", "--user-name", "b"], /--user-name must be given only once/],
+			[["--allow-fetch-host"], /argument missing/],
+			[["--allow-fetch-host", ""], /--allow-fetch-host must be/],
+			[["--allow-fetch-host", "a.com,"], /--allow-fetch-host must be/],
+			[["--allow-fetch-host", ",a.com"], /--allow-fetch-host must be/],
+			[["--allow-fetch-host", "a.com,,b.com"], /--allow-fetch-host must be/],
+			[["--allow-push", "git@a.com:me/,"], /--allow-push must be/],
 			[["--allow-root", "/a"], /Unknown option/],
+			[["--signing-key", "/k"], /Unknown option/],
+			[["--user-name", "a"], /Unknown option/],
+			[["--user-email", "b"], /Unknown option/],
 			[["extra"], /Unexpected argument/],
-			[
-				["--signing-key", "k", "--user-name", "a", "--user-email", "b"],
-				/must be an absolute path/,
-			],
-			[["--signing-key", "/k", "--user-name", "a"], /requires --user-name and --user-email/],
-			[["--user-name", "a\nb"], /must not contain control characters/],
 		]
 	) {
 		test(`parseCli rejects ${JSON.stringify(argv)}`, () => {
@@ -1078,7 +1092,7 @@ describe("push", { concurrency: 8 }, () => {
 		const bare = addRemote(root, repo, "origin");
 		const head = commit(repo, "one");
 
-		const result = await startServer(t, root, { flags: signingFlags(root) }).call("push", {
+		const result = await startServer(t, root, { env: signingEnv(root) }).call("push", {
 			cwd: repo,
 			branch: "main",
 		});
@@ -1234,7 +1248,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		const unsigned = commit(repo, "mine", { GIT_AUTHOR_EMAIL: "ME@example.com" });
 		jj(root, repo, "git", "init", "--colocate");
 
-		const result = await startServer(t, root, { flags: signingFlags(root) }).call("push", {
+		const result = await startServer(t, root, { env: signingEnv(root) }).call("push", {
 			cwd: repo,
 			branch: "main",
 		});
@@ -1263,7 +1277,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		commit(repo, "mine");
 		jj(root, repo, "git", "init", "--colocate");
 
-		await startServer(t, root, { flags: signingFlags(root) }).call("push", { cwd: repo, branch: "main" });
+		await startServer(t, root, { env: signingEnv(root) }).call("push", { cwd: repo, branch: "main" });
 
 		writeFileSync(join(root, "allowed"), `me@example.com ${readFileSync(join(root, "key.pub"), "utf8")}`);
 		assert.equal(
@@ -1278,7 +1292,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		addRemote(root, repo, "origin");
 		commit(repo, "mine");
 		jj(root, repo, "git", "init", "--colocate");
-		const server = startServer(t, root, { flags: signingFlags(root) });
+		const server = startServer(t, root, { env: signingEnv(root) });
 		await server.call("push", { cwd: repo, branch: "main" });
 		const signed = git(repo, "rev-parse", "main");
 
@@ -1287,7 +1301,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		assert.deepEqual(result, { text: `origin: pushed ${signed} to refs/heads/copy`, isError: false });
 	});
 
-	test("does not sign without a signing key", async (t) => {
+	test("does not sign without a jj config", async (t) => {
 		const root = sandbox(t);
 		const repo = initRepo(root);
 		addRemote(root, repo, "origin");
@@ -1297,6 +1311,130 @@ describe("push with jj", { concurrency: 8 }, () => {
 		assert.deepEqual(result, { text: `origin: pushed ${head} to refs/heads/main`, isError: false });
 	});
 
+	test("does not sign when signing.backend is unset or none", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		addRemote(root, repo, "origin");
+		const head = commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root, { configText: "[user]\nname = \"Me\"\nemail = \"me@example.com\"\n" });
+		const result = await startServer(t, root, { env }).call("push", { cwd: repo, branch: "main" });
+		assert.deepEqual(result, { text: `origin: pushed ${head} to refs/heads/main`, isError: false });
+	});
+
+	test("fails push when signing.backend is unsupported", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		addRemote(root, repo, "origin");
+		commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root, {
+			configText: "[user]\nname = \"Me\"\nemail = \"me@example.com\"\n[signing]\nbackend = \"gpg\"\n",
+		});
+		const result = await startServer(t, root, { env }).call("push", { cwd: repo, branch: "main" });
+		assert.equal(result.isError, true);
+		assert.match(result.text, /unsupported jj config signing\.backend: gpg/);
+	});
+
+	test("fails push when ssh signing lacks signing.key", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		addRemote(root, repo, "origin");
+		commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root, {
+			configText: "[user]\nname = \"Me\"\nemail = \"me@example.com\"\n[signing]\nbackend = \"ssh\"\n",
+		});
+		const result = await startServer(t, root, { env }).call("push", { cwd: repo, branch: "main" });
+		assert.equal(result.isError, true);
+		assert.match(result.text, /jj config signing\.key must be non-empty/);
+	});
+
+	test("uses the jj config snapshot read at startup even if removed later", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const bare = addRemote(root, repo, "origin");
+		const unsigned = commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root);
+		const server = startServer(t, root, { env });
+		assert.deepEqual(await server.request("ping", {}), { jsonrpc: "2.0", id: 2, result: {} });
+		rmSync(join(env.XDG_CONFIG_HOME, "jj", "config.toml"));
+		const result = await server.call("push", { cwd: repo, branch: "main" });
+		const signed = git(repo, "rev-parse", "main");
+		assert.notEqual(signed, unsigned);
+		assert.deepEqual(result, {
+			text: `signed ${unsigned} as ${signed}\norigin: pushed ${signed} to refs/heads/main`,
+			isError: false,
+		});
+		assert.equal(git(bare, "rev-parse", "main"), signed);
+	});
+
+	test("resolves scoped user email and tilde symlinked signing key from jj config", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		const bare = addRemote(root, repo, "origin");
+		const unsigned = commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const home = join(root, "home");
+		mkdirSync(join(home, ".ssh"), { recursive: true });
+		const env = signingEnv(root, {
+			configText: `[user]
+name = "Me"
+
+[[--scope]]
+--when.repositories = [${JSON.stringify(join(root, "ws"))}]
+
+[--scope.user]
+email = "me@example.com"
+
+[signing]
+backend = "ssh"
+key = "~/.ssh/commit_signing.pub"
+`,
+		});
+		symlinkSync(join(root, "key.pub"), join(home, ".ssh", "commit_signing.pub"));
+
+		const result = await startServer(t, root, { env: { ...env, HOME: home } }).call("push", {
+			cwd: repo,
+			branch: "main",
+		});
+
+		const signed = git(repo, "rev-parse", "main");
+		assert.notEqual(signed, unsigned);
+		assert.deepEqual(result, {
+			text: `signed ${unsigned} as ${signed}\norigin: pushed ${signed} to refs/heads/main`,
+			isError: false,
+		});
+		assert.equal(git(bare, "rev-parse", "main"), signed);
+	});
+
+	test("fails push when jj config has ssh signing without user email", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		addRemote(root, repo, "origin");
+		commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root, {
+			configText: `[user]\nname = "Me"\n[signing]\nbackend = "ssh"\nkey = ${JSON.stringify(join(root, "key.pub"))}\n`,
+		});
+		const result = await startServer(t, root, { env }).call("push", { cwd: repo, branch: "main" });
+		assert.equal(result.isError, true);
+		assert.match(result.text, /jj config user\.email must be non-empty/);
+	});
+
+	test("fails push when jj config has a TOML syntax error", async (t) => {
+		const root = sandbox(t);
+		const repo = initRepo(root);
+		addRemote(root, repo, "origin");
+		commit(repo, "mine");
+		jj(root, repo, "git", "init", "--colocate");
+		const env = signingEnv(root, { configText: "[broken\n" });
+		const result = await startServer(t, root, { env }).call("push", { cwd: repo, branch: "main" });
+		assert.equal(result.isError, true);
+		assert.match(result.text, /TOML parse error/);
+	});
+
 	test("reports the signed commit when the push fails", async (t) => {
 		const root = sandbox(t);
 		const repo = initRepo(root);
@@ -1304,7 +1442,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		const unsigned = commit(repo, "mine");
 		jj(root, repo, "git", "init", "--colocate");
 
-		const result = await startServer(t, root, { flags: signingFlags(root) }).call("push", {
+		const result = await startServer(t, root, { env: signingEnv(root) }).call("push", {
 			cwd: repo,
 			branch: "main",
 		});
@@ -1322,7 +1460,7 @@ describe("push with jj", { concurrency: 8 }, () => {
 		const head = git(repo, "rev-parse", "main");
 		jj(root, repo, "git", "init", "--colocate");
 
-		const result = await startServer(t, root, { flags: signingFlags(root) }).call("push", {
+		const result = await startServer(t, root, { env: signingEnv(root) }).call("push", {
 			cwd: repo,
 			branch: "main",
 		});
@@ -1538,7 +1676,9 @@ describe("MCP", { concurrency: 8 }, () => {
 	test("starts through a symlink and exits when stdin closes", async (t) => {
 		const root = sandbox(t);
 		symlinkSync(SERVER, join(root, "git-mcp.mjs"));
-		const child = spawn(process.execPath, [join(root, "git-mcp.mjs")]);
+		const child = spawn(process.execPath, [join(root, "git-mcp.mjs")], {
+			env: { PATH: process.env.PATH, HOME: "/nonexistent" },
+		});
 		child.stdin.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n");
 		const [response] = await once(child.stdout, "data");
 		child.stdin.end();
@@ -1564,19 +1704,13 @@ describe("MCP", { concurrency: 8 }, () => {
 		assert.deepEqual(readdirSync(join(root, "tmp")), []);
 	});
 
-	test("starts with a symlinked signing key that resolves to a regular file", async (t) => {
+	test("starts with a symlinked jj config that resolves to a regular file", async (t) => {
 		const root = sandbox(t);
-		writeFileSync(join(root, "key.pub"), "");
-		symlinkSync(join(root, "key.pub"), join(root, "link.pub"));
-		const child = spawn(process.execPath, [
-			SERVER,
-			"--signing-key",
-			join(root, "link.pub"),
-			"--user-name",
-			"a",
-			"--user-email",
-			"b",
-		]);
+		const xdg = join(root, "xdg");
+		mkdirSync(join(xdg, "jj"), { recursive: true });
+		writeFileSync(join(root, "real.toml"), "");
+		symlinkSync(join(root, "real.toml"), join(xdg, "jj", "config.toml"));
+		const child = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: xdg } });
 		child.stdin.write("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n");
 		const [response] = await once(child.stdout, "data");
 		child.stdin.end();
@@ -1585,33 +1719,25 @@ describe("MCP", { concurrency: 8 }, () => {
 	});
 
 	for (
-		const [name, args, error] of [
+		const [name, prepare, error] of [
 			[
-				"a dangling signing key symlink",
-				(
-					root,
-				) => [
-					"--signing-key",
-					join(root, "dangling.pub"),
-					"--user-name",
-					"a",
-					"--user-email",
-					"b",
-				],
+				"a dangling jj config symlink",
+				(xdg, root) => symlinkSync(join(root, "missing.toml"), join(xdg, "jj", "config.toml")),
 				/ENOENT/,
 			],
 			[
-				"a signing key that is a directory",
-				(root) => ["--signing-key", root, "--user-name", "a", "--user-email", "b"],
+				"a jj config that is a directory",
+				(xdg) => mkdirSync(join(xdg, "jj", "config.toml")),
 				/not a regular file/,
 			],
 		]
 	) {
 		test(`startup fails for ${name}`, async (t) => {
 			const root = sandbox(t);
-			writeFileSync(join(root, "key.pub"), "");
-			symlinkSync(join(root, "missing.pub"), join(root, "dangling.pub"));
-			const child = spawn(process.execPath, [SERVER, ...args(root)]);
+			const xdg = join(root, "xdg");
+			mkdirSync(join(xdg, "jj"), { recursive: true });
+			prepare(xdg, root);
+			const child = spawn(process.execPath, [SERVER], { env: { PATH: process.env.PATH, XDG_CONFIG_HOME: xdg } });
 			const [[message], exit] = await Promise.all([
 				once(child.stderr, "data"),
 				once(child, "exit"),

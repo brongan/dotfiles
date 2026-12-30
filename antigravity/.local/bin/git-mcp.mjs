@@ -24,7 +24,7 @@ import { parseArgs } from "node:util";
 
 /**
  * @typedef {{ key: string, name: string, email: string }} Signing
- * @typedef {{ fetchHosts: Set<string>, pushPrefixes: string[], signing: Signing | null }} Policy
+ * @typedef {{ fetchHosts: Set<string>, pushPrefixes: string[], jjConfig: Buffer | null }} Policy
  * @typedef {{ name: string, fetchUrls: string[], pushUrls: string[] }} Remote
  * @typedef {{ name: string, url: string }} Target
  * @typedef {{ root: string, gitDir: string }} RepoLocation
@@ -154,28 +154,12 @@ export function parseCli(argv) {
 		options: {
 			"allow-fetch-host": repeatable,
 			"allow-push": repeatable,
-			"signing-key": repeatable,
-			"user-name": repeatable,
-			"user-email": repeatable,
 		},
 	});
-	const single = (flag) => {
-		const [value, ...extra] = values[flag];
-		if (extra.length > 0) throw new Error(`--${flag} must be given only once`);
-		if (value !== undefined && !/^[^\x00-\x1f\x7f-\x9f]+$/.test(value)) {
-			throw new Error(`--${flag} must be non-empty and must not contain control characters`);
-		}
-		return value;
-	};
-	const [key, name, email] = ["signing-key", "user-name", "user-email"].map(single);
-	if (key !== undefined && !isAbsolute(key)) throw new Error("--signing-key must be an absolute path");
-	if (key !== undefined && (name === undefined || email === undefined)) {
-		throw new Error("--signing-key requires --user-name and --user-email");
-	}
+	const splitList = (items) => items.flatMap((value) => value.split(","));
 	return {
-		fetchHosts: new Set(values["allow-fetch-host"].map(parseAllowedHost)),
-		pushPrefixes: values["allow-push"].map(parsePushPrefix),
-		signing: key === undefined ? null : { key, name, email },
+		fetchHosts: new Set(splitList(values["allow-fetch-host"]).map(parseAllowedHost)),
+		pushPrefixes: splitList(values["allow-push"]).map(parsePushPrefix),
 	};
 }
 
@@ -657,24 +641,97 @@ function git(gitDir, args, { env, input, timeoutMs }) {
 	});
 }
 
+const JJ_BASE_LOCKOUTS = {
+	"git.executable-path": "/bin/false",
+	"fsmonitor.backend": "none",
+	"ui.paginate": "never",
+	"ui.pager": "/bin/false",
+	"ui.editor": "/bin/false",
+	"ui.diff-formatter": ":summary",
+	"signing.backends.ssh.program": "/usr/bin/ssh-keygen",
+	"signing.backends.gpg.program": "/bin/false",
+	"signing.backends.gpgsm.program": "/bin/false",
+};
+
+const jjConfigFlags = (settings) =>
+	Object.entries(settings).flatMap(([setting, value]) => ["--config", `${setting}=${quote(value)}`]);
+
 function jjLockouts({ key, name, email }) {
-	const settings = {
-		"git.executable-path": "/bin/false",
-		"fsmonitor.backend": "none",
-		"ui.paginate": "never",
-		"ui.pager": "/bin/false",
-		"ui.editor": "/bin/false",
-		"ui.diff-formatter": ":summary",
+	return jjConfigFlags({
+		...JJ_BASE_LOCKOUTS,
 		"signing.backend": "ssh",
 		"signing.behavior": "keep",
 		"signing.key": key,
-		"signing.backends.ssh.program": "/usr/bin/ssh-keygen",
-		"signing.backends.gpg.program": "/bin/false",
-		"signing.backends.gpgsm.program": "/bin/false",
 		"user.name": name,
 		"user.email": email,
+	});
+}
+
+function expandHome(path) {
+	if (path !== "~" && !path.startsWith("~/")) return path;
+	if (!process.env.HOME || !isAbsolute(process.env.HOME)) {
+		throw new Error("cannot expand \"~\" in jj config signing.key without an absolute HOME");
+	}
+	return path === "~" ? process.env.HOME : join(process.env.HOME, path.slice(2));
+}
+
+async function resolveJjConfig() {
+	const configRoot = process.env.XDG_CONFIG_HOME && isAbsolute(process.env.XDG_CONFIG_HOME)
+		? process.env.XDG_CONFIG_HOME
+		: process.env.HOME && isAbsolute(process.env.HOME)
+		? join(process.env.HOME, ".config")
+		: null;
+	if (configRoot === null) return null;
+	const configPath = join(configRoot, "jj", "config.toml");
+	if (await absentAsNull(lstat(configPath)) === null) return null;
+	return await readUntrustedFile(await realpath(configPath), MAX_FILE_BYTES);
+}
+
+/** @returns {Promise<Signing | null>} */
+async function readJjSigning(root, jjConfig, configHome) {
+	const snapshot = join(configHome, "user.toml");
+	await writeFile(snapshot, jjConfig, { mode: 0o600 });
+	const globals = [
+		"-R",
+		root,
+		"--no-pager",
+		"--color=never",
+		"--ignore-working-copy",
+		"--config-file",
+		snapshot,
+		...jjConfigFlags(JJ_BASE_LOCKOUTS),
+	];
+	const env = childEnv({ ...ISOLATED_GIT_CONFIG, XDG_CONFIG_HOME: configHome, JJ_CONFIG: "/dev/null" });
+	const getSetting = async (name) => {
+		try {
+			const output = await run("/usr/bin/jj", [...globals, "config", "get", name], {
+				cwd: configHome,
+				env,
+				timeoutMs: LOCAL_TIMEOUT_MS,
+			});
+			return decodeUtf8(output).replace(/\n$/, "");
+		} catch (error) {
+			if (error.message.includes(`Value not found for ${name}`)) return null;
+			throw error;
+		}
 	};
-	return Object.entries(settings).flatMap(([setting, value]) => ["--config", `${setting}=${quote(value)}`]);
+
+	const backend = await getSetting("signing.backend");
+	if (backend === null || backend === "none") return null;
+	if (backend !== "ssh") throw new Error(`unsupported jj config signing.backend: ${backend}`);
+	const rawKey = await getSetting("signing.key");
+	const name = await getSetting("user.name");
+	const email = await getSetting("user.email");
+	for (const [label, value] of [["signing.key", rawKey], ["user.name", name], ["user.email", email]]) {
+		if (value === null || !/^[^\x00-\x1f\x7f-\x9f]+$/.test(value)) {
+			throw new Error(`jj config ${label} must be non-empty and must not contain control characters`);
+		}
+	}
+	const expandedKey = expandHome(rawKey);
+	if (!isAbsolute(expandedKey)) throw new Error(`jj config signing.key must be an absolute path: ${rawKey}`);
+	const key = await realpath(expandedKey);
+	await (await openRegularFile(key)).close();
+	return { key, name, email };
 }
 
 // Repository
@@ -830,8 +887,10 @@ async function fetchTool(policy, repo, remotes, args) {
 }
 
 /** Signs the caller's unpublished commits up to `target`, and returns the ID that `target` has afterwards. */
-async function signStack({ root }, signing, target) {
+async function signStack({ root }, jjConfig, target) {
 	return await withTempDir(async (configHome) => {
+		const signing = await readJjSigning(root, jjConfig, configHome);
+		if (signing === null) return target;
 		const globals = ["-R", root, "--no-pager", "--color=never", "--ignore-working-copy", ...jjLockouts(signing)];
 		const env = childEnv({ ...ISOLATED_GIT_CONFIG, XDG_CONFIG_HOME: configHome, JJ_CONFIG: "/dev/null" });
 		const jj = (...args) =>
@@ -888,7 +947,7 @@ async function pushTool(policy, repo, remotes, { branch, commit, forceWithLease,
 		lease: forceWithLease ? [leaseOption(refs, target.name, branch)] : [],
 	}));
 	const target = commit ?? branchCommit(refs, branch);
-	const pushed = repo.hasJj && policy.signing !== null ? await signStack(repo, policy.signing, target) : target;
+	const pushed = repo.hasJj && policy.jjConfig !== null ? await signStack(repo, policy.jjConfig, target) : target;
 
 	const lines = pushed === target ? [] : [`signed ${target} as ${pushed}`];
 	let isError = false;
@@ -1146,14 +1205,7 @@ function serve(policy) {
 
 /** @returns {Promise<Policy>} */
 async function loadPolicy(argv) {
-	const policy = parseCli(argv);
-	let { signing } = policy;
-	if (signing !== null) {
-		const key = await realpath(signing.key);
-		await (await openRegularFile(key)).close();
-		signing = { ...signing, key };
-	}
-	return { ...policy, signing };
+	return { ...parseCli(argv), jjConfig: await resolveJjConfig() };
 }
 
 if (import.meta.main) {
