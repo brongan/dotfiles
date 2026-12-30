@@ -14,7 +14,7 @@ set -eu
 
 BANNED='\b(?:all\s+set|unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
 JQ_FIND='def obj: if type == "object" then . else {} end; def str: if type == "string" then . else "" end; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
-JQ_MSG_CMD='def is_msg_cmd: test("(?:^|[|;&\\n(])[ \\t]*(?:jj(?:[ \\t]+-R[ \\t]+\\S+)?[ \\t]+(?:commit|ci|cma|describe|desc|new|squash|split|metaedit)|git(?:[ \\t]+-C[ \\t]+\\S+)?[ \\t]+commit|(?:gh|fj)[ \\t]+(?:pr[ \\t]+(?:create|edit|comment|review)|issue[ \\t]+(?:create|edit|comment)))(?=$|[\\s|;&)<>])");
+JQ_MSG_CMD='def is_msg_cmd: test("(?:^|[|;&\\n(])[ \\t]*(?:jj(?:[ \\t]+-R[ \\t]+\\S+)?[ \\t]+(?:commit|ci|cma|describe|desc|new|squash|split|metaedit)|(?:[^\\s|;&()<>\"\\x27]*/)?jj_safe_describe|git(?:[ \\t]+-C[ \\t]+\\S+)?[ \\t]+commit|(?:gh|fj)[ \\t]+(?:pr[ \\t]+(?:create|edit|comment|review)|issue[ \\t]+(?:create|edit|comment)))(?=$|[\\s|;&)<>])");
 def tool_text($name; $args; $cmd_key):
 	if ($args[$cmd_key] | type) == "string" then
 		($args[$cmd_key] | if is_msg_cmd then . else "" end)
