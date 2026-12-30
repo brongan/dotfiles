@@ -1,0 +1,9 @@
+# T3 Code sets MemoryHigh (total - 6G) and MemoryMax (total - 4G) on child
+# app-t3code-agents.slice via runtime set-property and leaves swap unlimited.
+# On a 32G desktop that leaves too little headroom and lets agents thrash swap.
+# Limits on this parent slice enforce tighter cgroup v2 ceilings over every
+# agent scope and are not overwritten by T3 Code's runtime updates.
+[Slice]
+MemoryHigh=55%
+MemoryMax=65%
+MemorySwapMax=4G
