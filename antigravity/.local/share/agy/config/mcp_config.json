@@ -5,7 +5,7 @@
 			"args": [
 				"/home/brong/.local/bin/git-mcp.mjs",
 				"--allow-fetch-host",
-				"github.com,tangled.org,server,gitlab.com,codeberg.org",
+				"github.com,tangled.org,server,gitlab.com,codeberg.org,gitlab.freedesktop.org,git.kernel.org",
 				"--allow-push",
 				"forgejo@server:brong/,git@github.com:brongan/,git@tangled.org:brongan.com/"
 			]
