@@ -44,7 +44,7 @@
 				]
 			},
 			{
-				"matcher": "Bash",
+				"matcher": "Bash|mcp__t3-code__(tool_call|pull_request_merge)",
 				"hooks": [
 					{ "type": "command", "command": "$HOME/.config/agents/hooks/deny-github-branch-mutation pretool" }
 				]

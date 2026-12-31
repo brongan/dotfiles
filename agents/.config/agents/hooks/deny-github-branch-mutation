@@ -35,6 +35,23 @@ deny() {
 
 payload=$(cat)
 case "$payload" in
+*pull_request_merge*)
+	set +e
+	err=$(printf '%s' "$payload" | jq -L "$HOOK_DIR" -e --arg mode "$mode" '
+		include "t3";
+		tool_call($mode) | .cmd == null and (t3_tool | .name == "pull_request_merge" and .args.auto == true)
+	' 2>&1 >/dev/null)
+	rc=$?
+	set -e
+	case "$rc" in
+	0) deny "$REASON" ;;
+	1) ;;
+	*) deny "Could not parse hook payload ($err)." ;;
+	esac
+	;;
+esac
+
+case "$payload" in
 *gh*) ;;
 *) allow ;;
 esac
