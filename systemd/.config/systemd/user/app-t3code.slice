@@ -7,3 +7,4 @@
 MemoryHigh=55%
 MemoryMax=65%
 MemorySwapMax=4G
+ManagedOOMMemoryPressure=kill
