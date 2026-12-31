@@ -4,6 +4,7 @@
 # Mode arg (required): pretool, agy-pretool.
 set -eu
 
+HOOK_DIR=$(dirname -- "$(readlink -f -- "$0")")
 REASON="Do not update branches, create commits server-side, or enable auto-merge via GitHub. Rebase locally, push signed commits with jj, and land commits per the GitHub skill."
 
 mode=${1-}
@@ -39,17 +40,9 @@ case "$payload" in
 esac
 
 status=0
-cmd=$(printf '%s' "$payload" | jq -r --arg mode "$mode" '
-def obj: if type == "object" then . else {} end;
-def str: if type == "string" then . else "" end;
-
-obj |
-if $mode == "agy-pretool" then
-	(.toolCall | obj) as $tc |
-	if $tc.name == "run_command" then ($tc.args | obj).CommandLine | str else "" end
-else
-	if .tool_name == "Bash" then (.tool_input | obj).command | str else "" end
-end
+cmd=$(printf '%s' "$payload" | jq -L "$HOOK_DIR" -r --arg mode "$mode" '
+include "t3";
+tool_call($mode) | .cmd // ""
 ' 2>&1) || status=$?
 
 [ "$status" -eq 0 ] || deny "Could not parse hook payload ($cmd)."

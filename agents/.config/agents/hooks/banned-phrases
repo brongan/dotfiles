@@ -12,21 +12,18 @@
 # use exit 2.
 set -eu
 
+HOOK_DIR=$(dirname -- "$(readlink -f -- "$0")")
 BANNED='\b(?:all\s+set|loaders?|unchanged|does\s+not\s+change|do\s+not\s+change)\b|—|,\s+(?:which|so|with|while)\b'
-JQ_FIND='def obj: if type == "object" then . else {} end; def str: if type == "string" then . else "" end; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
+JQ_FIND='include "t3"; def find_banned: str | [match($banned; "gi").string | gsub("\\s+"; " ")] | reduce .[] as $m ([]; if any(.[]; ascii_downcase == ($m | ascii_downcase)) then . else . + [$m] end) | map(tojson) | join(", "); '
 JQ_MSG_CMD='def is_msg_cmd: test("(?:^|[|;&\\n(])[ \\t]*(?:jj(?:[ \\t]+-R[ \\t]+\\S+)?[ \\t]+(?:commit|ci|cma|describe|desc|new|squash|split|metaedit)|(?:[^\\s|;&()<>\"\\x27]*/)?jj_safe_describe|git(?:[ \\t]+-C[ \\t]+\\S+)?[ \\t]+commit|(?:gh|fj)[ \\t]+(?:pr[ \\t]+(?:create|edit|comment|review)|issue[ \\t]+(?:create|edit|comment)))(?=$|[\\s|;&)<>])");
-def tool_text($name; $args; $cmd_key):
-	if ($args[$cmd_key] | type) == "string" then
-		($args[$cmd_key] | if is_msg_cmd then . else "" end)
+def tool_text($mode):
+	tool_call($mode) |
+	if .cmd != null then
+		if (.cmd | is_msg_cmd) then .cmd else "" end
 	else
-		(if $name == "call_mcp_tool" then
-			if ($args.ServerName | str | test("^t3[-_]code$")) then {t: ($args.ToolName | str), a: ($args.Arguments | obj)} else {t: "", a: {}} end
-		elif ($name | test("^mcp_+t3[-_]code_+")) then
-			{t: ($name | sub("^mcp_+t3[-_]code_+"; "")), a: $args}
-		else {t: "", a: {}} end)
-		| if .t == "tool_call" then {t: (.a.name | str), a: (.a.arguments | obj)} else . end
-		| if (.t | IN("pull_request_create","pull_request_update","pull_request_respond","pull_request_review","create_issue","comment_on_issue")) then
-			[.a.title, .a.body, (.a.comments | if type == "array" then .[] | obj | .body else empty end)]
+		t3_tool |
+		if (.name | IN("pull_request_create","pull_request_update","pull_request_respond","pull_request_review","create_issue","comment_on_issue")) then
+			[.args.title, .args.body, (.args.comments | if type == "array" then .[] | obj | .body else empty end)]
 			| map(select(type == "string")) | join("\n")
 		else "" end
 	end; '
@@ -35,13 +32,13 @@ mode=${1-}
 [ $# -eq 1 ] || mode=""
 case "$mode" in
 claude-stop)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
+	hits=$(jq -L "$HOOK_DIR" -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
 	if [ -n "$hits" ]; then
 		jq -cn --arg m "$hits" '{hookSpecificOutput:{hookEventName:"Stop",additionalContext:("Write your whole reply again without " + $m + ".")}}'
 	fi
 	;;
 codex-stop)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
+	hits=$(jq -L "$HOOK_DIR" -r --arg banned "$BANNED" "$JQ_FIND"'obj | .last_assistant_message | find_banned')
 	if [ -n "$hits" ]; then
 		printf 'Write it again without %s.\n' "$hits" >&2
 		exit 2
@@ -54,7 +51,7 @@ agy-stop)
 		# Antigravity Stop events omit reply text and transcript.jsonl truncates long steps; scan transcript_full.jsonl from the end to parse only the latest reply.
 		full=$(dirname -- "$transcript")/transcript_full.jsonl
 		if [ -f "$full" ]; then
-			hits=$(tac -- "$full" | jq -Rr --arg banned "$BANNED" "$JQ_FIND"'
+			hits=$(tac -- "$full" | jq -L "$HOOK_DIR" -Rr --arg banned "$BANNED" "$JQ_FIND"'
 				fromjson? | select(type == "object" and .type == "PLANNER_RESPONSE") |
 				(.content | find_banned), halt
 			')
@@ -68,14 +65,14 @@ agy-stop)
 	fi
 	;;
 pretool)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | tool_text(.tool_name | str; .tool_input | obj; "command") | find_banned')
+	hits=$(jq -L "$HOOK_DIR" -r --arg banned "$BANNED" --arg mode "$mode" "$JQ_FIND$JQ_MSG_CMD"'tool_text($mode) | find_banned')
 	if [ -n "$hits" ]; then
 		printf 'Write it again without %s.\n' "$hits" >&2
 		exit 2
 	fi
 	;;
 agy-pretool)
-	hits=$(jq -r --arg banned "$BANNED" "$JQ_FIND$JQ_MSG_CMD"'obj | (.toolCall | obj) | tool_text(.name | str; .args | obj; "CommandLine") | find_banned')
+	hits=$(jq -L "$HOOK_DIR" -r --arg banned "$BANNED" --arg mode "$mode" "$JQ_FIND$JQ_MSG_CMD"'tool_text($mode) | find_banned')
 	if [ -z "$hits" ]; then
 		printf '{"decision":"allow"}\n'
 	else
