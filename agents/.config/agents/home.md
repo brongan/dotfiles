@@ -2,6 +2,6 @@
 - Use a T3 worktree (colocated `jj`) when other agents edit the repo. Memory: ~/.local/share/agents/memory/MEMORY.md.
 - `/tmp` is RAM-backed `tmpfs`: keep Cargo targets in the workspace `target/`; put browser profiles and large scratch outputs in the harness scratch dir when available or `$XDG_CACHE_HOME`, and delete temporary files when done.
 - T3 Code: `[dir/file](/abs/path)` links; no text between tool calls; silent on empty notices.
-- Neon: delegate all code/config edits to `claudeAgent`/`claude-opus-5-6` (`effort: "high"`, shared checkout, focused outcome + constraints, no checklists), overriding T3 defaults; on `usage_limit`, keep any diff and finish directly without asking. Keep talk, research, reviews, and commits on Neon.
+- Neon: delegate all code/config edits to `claudeAgent`/`claude-opus-5-6` (`effort: "high"`, shared checkout, focused outcome + constraints, no checklists), overriding T3 defaults; on `usage_limit`, call `task_cancel` on the failed delegate before keeping any diff and finishing directly without asking. Keep talk, research, reviews, and commits on Neon.
 - Antigravity: use `git-mcp` (`fetch`, `push`) instead of shell `jj`/`git` fetch and push.
 - Other spawns: Neon only unless explicitly asked; ask before multi-agent runs.
