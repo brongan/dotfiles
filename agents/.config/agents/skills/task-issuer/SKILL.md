@@ -4,18 +4,18 @@ description: Groom a project's issue DAG, dispatch isolated worktree threads, an
 ---
 
 ## Groom the Issue DAG
-- Write issues as high-level problem statements without prescribed solutions, implementation steps, or line numbers; leave task-level open questions to the assigned worker.
+- Write issues as problem statements grounded in context: explain why the work exists, what goal or milestone it serves, how it connects to upstream and downstream work, and any prior history or pitfalls to avoid. Do not prescribe solutions, implementation steps, or line numbers; leave task-level open questions to the assigned worker.
 - Split oversized issues into small 1-to-3-commit slices before dispatching; prioritize work that unblocks downstream tasks.
 - Verify schema, type, and caller dependencies against actual code and `jj` history rather than summaries or diff stats.
-- Record locked user decisions on issues so replacements do not re-litigate settled choices.
+- Record locked user decisions on issues with their rationale and rejected alternatives so replacements know why the approach was chosen and do not re-litigate settled choices or re-propose rejected alternatives. When a design pivots, strip stale requirements left over from the superseded approach.
 
 ## Dispatch a Task Thread
 1. Pre-flight check: read unsettled threads' current plans, open issues, and actual diffs on `main`. Verify the issue is unblocked, has no active or unsettled thread, and does not stack on unmerged heads unasked.
 2. Launch in a native T3 colocated `jj` worktree in `runtimeMode: "auto"` (zero permission prompts) using an intentional model choice; never tell workers to create or manage worktrees manually.
-3. Keep the title and prompt minimal. Never repeat `AGENTS.md` or installed skills, and never invent file locks, pass counts, or implementation constraints:
+3. Keep the title short and the prompt focused. Briefly state why the task matters now plus immediate context, key rationale, and pitfalls or rejected approaches to avoid instead of sending a bare issue title. Never repeat `AGENTS.md` or installed skills, and never invent file locks, pass counts, or implementation constraints:
    ```text
    Title: #NNN <short sidebar label>
-   Prompt: #NNN <issue title>.
+   Prompt: #NNN <issue title>. <1-3 sentences: why now, immediate context, rationale or pitfalls to avoid.>
    ```
    For a replacement thread, add only the owned commit IDs and handoff comment pointer.
 4. Use read-only subagents for research and audits that do not need user input.
