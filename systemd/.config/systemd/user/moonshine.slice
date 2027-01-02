@@ -1,0 +1,7 @@
+# Dedicated top-level slice outside app.slice so Moonshine game streaming
+# gets 10x app.slice CPU weight (100) under contention.
+[Unit]
+Description=Moonshine game streaming slice
+
+[Slice]
+CPUWeight=1000
