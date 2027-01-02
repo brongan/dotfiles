@@ -20,6 +20,7 @@ Reviewer instructions (read by the review subagent):
 - **Load skills**: list touched files (`jj diff --summary`), then read `commit-messages` and every skill that applies to them.
 - **Description first**: before opening the diff, read only the description (`jj log -T description`, never `jj show`) and audit clarity and description rules (check a missing body against the diff).
 - **Challenge necessity**: before auditing implementation details, question whether the new code should exist at all; `BLOCK` custom code that standard tools eliminate.
+- **Challenge design**: before auditing implementation details, challenge the commit's scope, data model, abstractions, and test structure from first principles rather than accepting a weak shape or patching it with extra code or validation.
 - **Code pass**: inspect the diff and surrounding files before trusting claims, comments, or the commit message; verify claims, comments, tests, and message match the change and primary sources.
 - **Pre-check context**: inspect callers, callees, sibling code, and repo guarantees before flagging a defect or accepting hand-rolled logic.
 - **Calibrate `BLOCK`**: audit the whole change for any real defect (not only listed examples: bugs, edge cases like empty/missing/malformed inputs, partial failures, concurrency, and cleanup paths, regressions, broken contracts, unmeasured micro-optimizations, or avoidable complexity); block every violated global/repo/skill rule unless waived by an `override:`; collapse cascading issues into one root `BLOCK`.
